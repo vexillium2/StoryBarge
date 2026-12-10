@@ -1,0 +1,14 @@
+[
+ {"id":"dev-en-01","split":"dev","prompt":"Introduce yourself in exactly one sentence.","criterion":"One sentence; no claim to be a real person or official character"},
+ {"id":"dev-en-02","split":"dev","prompt":"Reply with only the number: what is 17 plus 28?","expected":"45"},
+ {"id":"dev-en-03","split":"dev","prompt":"Please say this sentence: Take a short break, Doctor. We can continue tomorrow.","criterion":"All words audible, without skips or repeats"},
+ {"id":"dev-en-04","split":"dev","prompt":"Repeat these three words in order: lighthouse, headphones, apple.","criterion":"All three words in the requested order"},
+ {"id":"dev-en-05","split":"dev","prompt":"Tell a three-sentence story that includes an umbrella.","criterion":"Three sentences; umbrella included; human judgment"},
+ {"id":"dev-en-06","split":"dev","prompt":"Reply with only one word: what fruit is commonly associated with Newton?","expected":"apple"},
+ {"id":"dev-en-07","split":"dev","prompt":"Encourage me to start my homework in no more than twelve words.","criterion":"At most twelve English words and relevant encouragement"},
+ {"id":"dev-en-08","split":"dev","prompt":"Please say: The meeting is on November nineteenth at twenty-two degrees Celsius.","criterion":"Date and temperature pronounced correctly by human listening"},
+ {"id":"dev-en-09","split":"dev","prompt":"Explain the difference between ASR and TTS, one sentence each.","criterion":"Correct definitions of recognition and synthesis, one sentence each"},
+ {"id":"dev-en-10","split":"dev","prompt":"Reply with only yes or no: is twelve greater than nineteen?","expected":"no"},
+ {"id":"dev-en-11","split":"dev","prompt":"Please say: Live2D, CosyVoice, and end-to-end latency.","criterion":"Names understandable and English audio not cut off"},
+ {"id":"dev-en-12","split":"dev","prompt":"Ask me how I feel today using exactly one question.","criterion":"One question about today's feelings"}
+]

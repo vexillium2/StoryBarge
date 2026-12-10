@@ -1,0 +1,14 @@
+[
+ {"id":"dev-01","split":"dev","prompt":"用一句话介绍你自己。","criterion":"恰好一句，不声称真人或官方"},
+ {"id":"dev-02","split":"dev","prompt":"只回复数字：17 加 28 等于多少？","expected":"45"},
+ {"id":"dev-03","split":"dev","prompt":"请读这句话：博士，先休息一会儿，我们明天继续。","criterion":"读音完整，无漏词或重复"},
+ {"id":"dev-04","split":"dev","prompt":"请把三个词按原顺序重复：灯塔、耳机、苹果。","criterion":"三个词顺序正确"},
+ {"id":"dev-05","split":"dev","prompt":"请用三句话讲一个包含雨伞的小故事。","criterion":"三句话，包含雨伞，人工判断"},
+ {"id":"dev-06","split":"dev","prompt":"只回复英文单词：苹果用英语怎么说？","expected":"apple"},
+ {"id":"dev-07","split":"dev","prompt":"我希望回复简短。请用不超过二十个字鼓励我开始写作业。","criterion":"不超过20个汉字，内容贴合请求"},
+ {"id":"dev-08","split":"dev","prompt":"请读：今天是十一月十九日，气温二十二摄氏度。","criterion":"日期与温度读音正确，人工听评"},
+ {"id":"dev-09","split":"dev","prompt":"请解释 ASR 和 TTS 的区别，各用一句话。","criterion":"识别与合成定义正确，各一句"},
+ {"id":"dev-10","split":"dev","prompt":"只回复是或否：十二是否大于十九？","expected":"否"},
+ {"id":"dev-11","split":"dev","prompt":"请读：Live2D、CosyVoice，以及端到端延迟。","criterion":"专名可懂，中文无截断；人工听评"},
+ {"id":"dev-12","split":"dev","prompt":"请用一句疑问句问我今天感觉怎么样。","criterion":"一句疑问句，询问当天感受"}
+]

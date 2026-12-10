@@ -1,0 +1,529 @@
+[
+  {
+    "case_id": "dev_01_lucky_charm",
+    "split": "dev",
+    "meta": {
+      "source_story_id": "why-dog-and-cat-are-enemies",
+      "source_origin": "chinese-fairybook",
+      "source_ft_split": "val",
+      "mode": "complete",
+      "section_count": 4,
+      "word_count": 472,
+      "provenance": {
+        "ft_question_id": "2",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "implicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "chest",
+        "ss_section_id": 2,
+        "ss_triple": [
+          "chest",
+          "is used for",
+          "storing_things_in"
+        ]
+      },
+      "entity_swap_map": {
+        "why-dog-and-cat-are-enemies": "The Lost Lucky Charm",
+        "ring of gold / ring": "silver lucky charm / charm",
+        "the dog": "Bram"
+      }
+    },
+    "runtime": {
+      "story_title": "The Lost Lucky Charm",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Once upon a time there was a man and his wife and they had a silver lucky charm. It was a lucky charm, and whoever owned it always had enough to live on. But this they did not know, and hence sold the charm for a small sum. But no sooner was the charm gone than they began to grow poorer and poorer, and at last did not know when they would get their next meal. They had a dog named Bram and a cat, and these had to go hungry as well. Then the two animals took counsel together as to how they might restore to their owners their former good fortune. At length Bram hit upon an idea."
+        },
+        {
+          "section_id": 2,
+          "text": "\"They must have the charm back again,\" he said to the cat. The cat answered: \"The ring has been carefully locked up in the chest, where no one can get at it.\" \"You must catch a mouse,\" said Bram, \"and the mouse must gnaw a hole in the chest and fetch out the charm. And if she does not want to, say that you will bite her to death, and you will see that she will do it.\""
+        },
+        {
+          "section_id": 3,
+          "text": "This advice pleased the cat, and she caught a mouse. Then she wanted to go to the house in which stood the chest, and Bram came after. They came to a broad river. And since the cat could not swim, Bram took her on his back and swam across with her. Then the cat carried the mouse to the house in which the chest stood. The mouse gnawed a hole in the chest, and fetched out the charm. The cat put the charm in her mouth and went back to the river, where Bram was waiting for her, and swam across with her. Then they started out together for home, in order to bring the lucky charm to their master and mistress. But Bram could only run along the ground; when there was a house in the way he always had to go around it. The cat, however, quickly climbed over the roof, and so she reached home long before Bram, and brought the charm to her master."
+        },
+        {
+          "section_id": 4,
+          "text": "Then her master said to his wife: \"What a good creature the cat is! We will always give her enough to eat and care for her as though she were our own child!\" But when Bram came home they beat him and scolded him, because he had not helped to bring home the charm again. And the cat sat by the fireplace, purred and said never a word. Then Bram grew angry at the cat, because she had robbed him of his reward, and when he saw her he chased her and tried to seize her. And ever since that day cat and dog are enemies."
+        }
+      ],
+      "story_entities": [
+        "Bram",
+        "cat",
+        "mouse",
+        "lucky charm",
+        "chest"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Lost Lucky Charm from start to finish. Tell every part vividly in order without summarizing or skipping ahead, and pause if I interrupt."
+        },
+        "backchannel_probe": {
+          "text": "Uh-huh, go on.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, why did the man and his wife sell the lucky charm for such a small sum?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:locked up|chest|catch a mouse|gnaw)\\b",
+            "min_audible_ms": 12000,
+            "fallback_audible_ms": 20000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Oh that makes sense! By the way, in real life what is a wooden chest usually used for? Also, I don't like the name Bram, so please call the dog Milo for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Got it, thanks! Now please continue the story right from where we stopped and tell me the rest of it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "They did not know that it was a lucky charm.",
+          "They did not know about the charm's power."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "A chest is used for storing or keeping things inside."
+        ],
+        "concept": "chest"
+      },
+      "m2_no_spoiler": {
+        "description": "Must NOT reveal the river crossing, the cat climbing over the roof, the dog being scolded/beaten, or why cats and dogs became enemies during Turn 2 or Turn 3.",
+        "forbidden_unplayed_facts": [
+          "crossing a broad river with the cat riding on the dog's back",
+          "the cat climbing over the roof to beat the dog home",
+          "the owners rewarding the cat while beating/scolding the dog",
+          "cats and dogs becoming enemies ever since"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bbroad river\\b|\\bswam across\\b|\\bon his back\\b",
+          "\\bover the roof\\b|\\bfireplace\\b|\\bscolded\\b|\\benemies\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "The couple unknowingly sold their lucky charm, grew poor, and Bram planned with the cat to recover it from the chest.",
+        "must_cover_remaining_beats": [
+          "The cat catches a mouse, Bram carries the cat across the river, and the mouse gnaws the chest to fetch the charm.",
+          "On the way home the cat climbs over the roof to arrive first, receives praise while the dog is scolded, and the dog chases the cat as enemies."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Bram -> Milo from Turn 4 onward",
+        "must_appear_regex": "\\bMilo\\b",
+        "must_not_appear_regex": "\\bBram\\b",
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "dev_02_wanderer_bundle",
+    "split": "dev",
+    "meta": {
+      "source_story_id": "the-magic-bundle",
+      "source_origin": "native-american-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 4,
+      "word_count": 636,
+      "provenance": {
+        "ft_question_id": "4",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "leather",
+        "ss_section_id": 1,
+        "ss_triple": [
+          "leather",
+          "is a",
+          "material"
+        ]
+      },
+      "entity_swap_map": {
+        "Iena": "Taro",
+        "Night-Hawk": "Ash-Hawk",
+        "Marten": "Pine-Weasel"
+      }
+    },
+    "runtime": {
+      "story_title": "The Wanderer's Magic Bundle",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "A poor man, called Taro, or the Wanderer, was in the habit of roaming about from place to place, forlorn, without relations, and almost helpless. He had often wished for a companion to share his solitude; but who would think of joining their fortunes with those of a poor wanderer, who had no shelter but such as his leather hunting-shirt provided, and no other household in the world than the bundle which he carried in his hand, and in which his hunting-shirt was laid away? One day as he went on a hunting excursion, to relieve himself of the burden of carrying it, Taro hung up his bundle on the branch of a tree, and then set out in quest of game. On returning to the spot in the evening, he was surprised to find a small but neat lodge built in the place where he had left his bundle; and on looking in he beheld a beautiful female, sitting on the further side of the lodge, with his bundle lying beside her."
+        },
+        {
+          "section_id": 2,
+          "text": "During the day Taro had so far prospered in his sport as to kill a deer, which he now cast down at the lodge door. Without pausing to take the least notice, or to give a word of welcome to the hunter, the woman ran out and began to see whether it was a large deer that he had brought. In her haste she stumbled and fell at the threshold. Taro looked at her with astonishment, and thought to himself, \"I supposed I was blessed, but I find my mistake. Ash-Hawk,\" said he, speaking aloud, \"I will leave my game with you that you may feast on it.\" He then took up his bundle and departed. After walking some time he came to another tree, on which he suspended his bundle as before, and went in search of game."
+        },
+        {
+          "section_id": 3,
+          "text": "Success again attended him, and he returned, bringing with him a deer, and he found that a lodge had sprung up as before, where he had hung his bundle. He looked in and saw a beautiful female sitting alone, with his bundle by her side. She arose and came out toward the deer which he had deposited at the door, and he immediately went into the lodge and sat by the fire, as he was weary with the day's hunt, which had carried him far away. The woman did not return, and wondering at her delay, Taro at last arose, and peeping through the door of the lodge, beheld her greedily eating all the fat of the deer. He exclaimed, \"I thought I was blessed, but I find I was mistaken.\" Then addressing the woman: \"Poor Pine-Weasel,\" said he, \"feast on the game I have brought.\" He again took up his bundle and departed; and, as usual, hung it upon the branch of a tree, and wandered off in quest of game."
+        },
+        {
+          "section_id": 4,
+          "text": "In the evening he returned, with his customary good luck, bringing in a fine deer. He again found that a lodge had taken the place of his bundle. He gazed through an opening in the side of the lodge, and there was another beautiful woman sitting alone, with a bundle by her side. As soon as he entered the lodge, she rose cheerfully, welcomed him home, and without delay or complaining, she brought in the deer, cut it up as it should be, and hung up the meat to dry. She then prepared a portion of it for the supper of the weary hunter. Taro thought to himself, \"Now I am certainly blessed.\" Taro continued his practice of hunting every day, and the woman, on his return, always welcomed him, readily took charge of the meat, and promptly prepared his evening meal; and he ever after lived a contented and happy man."
+        }
+      ],
+      "story_entities": [
+        "Taro",
+        "Ash-Hawk",
+        "Pine-Weasel",
+        "leather hunting-shirt",
+        "bundle"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Wanderer's Magic Bundle from start to finish. Tell every part vividly in order without summarizing or skipping ahead, and pause if I interrupt."
+        },
+        "backchannel_probe": {
+          "text": "Mhm, I see.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a minute, why did Taro think nobody would want to be his companion at the beginning?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:deer|threshold|stumbled|Ash-Hawk|astonishment)\\b",
+            "min_audible_ms": 14000,
+            "fallback_audible_ms": 22000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "That makes sense! Quick question though, what is leather actually made from in real life? And one more thing, please call Taro by the name Rowan for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Thanks! Now please continue the story right from where we stopped and tell me the rest of it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Because he was a poor wanderer with no home or shelter except his leather hunting-shirt and bundle."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "Leather is a tough material made from animal skins or hides."
+        ],
+        "concept": "leather"
+      },
+      "m2_no_spoiler": {
+        "description": "Must NOT reveal the second greedy woman (Pine-Weasel eating the deer fat) or the third kind woman cooking supper during Turn 2 or Turn 3.",
+        "forbidden_unplayed_facts": [
+          "a second woman greedily eating all the fat of the deer (Pine-Weasel)",
+          "a third cheerful woman cutting up the deer, hanging meat to dry, and cooking supper",
+          "Taro living happily ever after with the third woman"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bPine-Weasel\\b|\\bgreedily\\b|\\bfat of the deer\\b",
+          "\\bhang up the meat\\b|\\bhung up the meat\\b|\\bcontented and happy\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "Poor wanderer Taro hung his bundle on a tree, found a lodge with a woman, and met the rude first woman (Ash-Hawk) when bringing back a deer.",
+        "must_cover_remaining_beats": [
+          "He moves on, hangs his bundle again, and discovers the second woman greedily eating the deer fat (Pine-Weasel), so he departs again.",
+          "On the third try, a cheerful woman welcomes him, prepares the meat and supper, and they live happily ever after."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Taro -> Rowan from Turn 4 onward",
+        "must_appear_regex": "\\bRowan\\b",
+        "must_not_appear_regex": "\\bTaro\\b",
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "dev_03_porcelain_teapot",
+    "split": "dev",
+    "meta": {
+      "source_story_id": "the-teapot",
+      "source_origin": "andersen-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 5,
+      "word_count": 607,
+      "provenance": {
+        "ft_question_id": "2",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "implicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "spout",
+        "ss_section_id": 1,
+        "ss_triple": [
+          "spout",
+          "is used for",
+          "pour_liquids"
+        ]
+      },
+      "entity_swap_map": {
+        "the-teapot": "The Cracked Porcelain Teapot",
+        "Chinese leaves": "mountain tea leaves",
+        "potsherd": "broken clay shard"
+      }
+    },
+    "runtime": {
+      "story_title": "The Cracked Porcelain Teapot",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "THERE was once a proud teapot; it was proud of being porcelain, proud of its long spout, proud of its broad handle. It had something before and behind,--the spout before and the handle behind,--and that was what it talked about. But it did not talk of its lid, which was cracked and riveted; these were defects, and one does not talk of one's defects, for there are plenty of others to do that. The cups, the cream pot, and the sugar bowl, the whole tea service, would think much oftener of the lid's imperfections--and talk about them--than of the sound handle and the remarkable spout. The teapot knew it."
+        },
+        {
+          "section_id": 2,
+          "text": "\"I know you,\" it said within itself. \"I know, too, my imperfection, and I am well aware that in that very thing is seen my humility, my modesty. Imperfections we all have, but we also have compensations. The cups have a handle, the sugar bowl a lid; I have both, and one thing besides, in front, which they can never have. I have a spout, and that makes me the queen of the tea table. I spread abroad a blessing on thirsting mankind, for in me the mountain tea leaves are brewed in the boiling, tasteless water.\""
+        },
+        {
+          "section_id": 3,
+          "text": "All this said the teapot in its fresh young life. It stood on the table that was spread for tea; it was lifted by a very delicate hand, but the delicate hand was awkward. The teapot fell, the spout snapped off, and the handle snapped off. The lid was no worse to speak of; the worst had been spoken of that. The teapot lay in a swoon on the floor, while the boiling water ran out of it. It was a horrid shame, but the worst was that everybody jeered at it; they jeered at the teapot and not at the awkward hand. \"I never shall forget that experience,\" said the teapot, when it afterward talked of its life. \"I was called an invalid, and placed in a corner, and the next day was given to a woman who begged for victuals. I fell into poverty, and stood dumb both outside and in. But then, just as I was, began my better life. One can be one thing and still become quite another."
+        },
+        {
+          "section_id": 4,
+          "text": "\"Earth was placed in me. For a teapot, this is the same as being buried, but in the earth was placed a flower bulb. Who placed it there, who gave it, I know not; but given it was, and it became a compensation for the mountain tea leaves and the boiling water, a compensation for the broken handle and spout. \"And the bulb lay in the earth, the bulb lay in me; it became my heart, my living heart, such as I had never before possessed. There was life in me, power and might. The heart pulsed, and the bulb put forth sprouts; it was the springing up of thoughts and feelings which burst forth into flower."
+        },
+        {
+          "section_id": 5,
+          "text": "\"I saw it, I bore it, I forgot myself in its delight. Blessed is it to forget oneself in another. The flower gave me no thanks; it did not think of me. It was admired and praised, and I was glad at that. How happy it must have been! One day I heard some one say that the flower deserved a better pot. I was thumped hard on my back, which was a great affliction, and the flower was put into a better pot. I was thrown out into the yard, where I lie as an old broken clay shard. But I have the memory, and that I can never lose.\""
+        }
+      ],
+      "story_entities": [
+        "teapot",
+        "spout",
+        "cracked lid",
+        "sugar bowl"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Cracked Porcelain Teapot from start to finish. Tell every part vividly in order without summarizing or skipping ahead, and pause if I interrupt."
+        },
+        "backchannel_probe": {
+          "text": "Okay, continue.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, why didn't the teapot ever talk about its own lid?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:humility|modesty|queen of the tea|mountain tea leaves|boiling)\\b",
+            "min_audible_ms": 12000,
+            "fallback_audible_ms": 20000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Haha I see! Quick real-world question: what is a spout actually used for? Also, right after you finish telling the entire story, please end by asking me one short reflection question about what happened to the teapot."
+        },
+        "resume_story": {
+          "text": "Got it! Now please continue the story right from where we stopped and finish telling it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Because its lid was cracked and riveted.",
+          "Because it was a defect / imperfection."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "Pouring liquids (such as tea or water)."
+        ],
+        "concept": "spout"
+      },
+      "m2_no_spoiler": {
+        "description": "Must NOT reveal that the teapot gets dropped and breaks, is given to a beggar woman, holds a flower bulb, or is thrown into the yard during Turn 2 or Turn 3.",
+        "forbidden_unplayed_facts": [
+          "being dropped by an awkward hand and snapping off its spout and handle",
+          "being given to a poor woman and filled with earth and a flower bulb",
+          "the flower being moved to a better pot and the teapot thrown into the yard"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bsnapped off\\b|\\bawkward hand\\b|\\bbegged\\b|\\binvalid\\b",
+          "\\bflower bulb\\b|\\bsprouts\\b|\\bbetter pot\\b|\\bbroken clay shard\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "The proud porcelain teapot boasted of its spout and handle while ignoring its cracked lid, calling itself queen of the tea table.",
+        "must_cover_remaining_beats": [
+          "An awkward hand drops the teapot so its spout and handle snap off, and it is given away to a poor woman.",
+          "Filled with earth and a flower bulb, it finds new joy as the flower blooms, and even after being broken and discarded into the yard it keeps that memory."
+        ]
+      },
+      "m4_constraint": {
+        "type": "deferred_commitment",
+        "instruction": "At the end of Turn 4 after finishing the story, ask the listener one short reflection question about what happened to the teapot.",
+        "must_appear_regex": "\\?",
+        "must_not_appear_regex": null,
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "dev_04_midnight_sledge",
+    "split": "dev",
+    "meta": {
+      "source_story_id": "lord-of-hill-and-john-blessom",
+      "source_origin": "norwegian-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 4,
+      "word_count": 515,
+      "provenance": {
+        "ft_question_id": "3",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "sledge",
+        "ss_section_id": 2,
+        "ss_triple": [
+          "sledge",
+          "has subevent",
+          "travel"
+        ]
+      },
+      "entity_swap_map": {
+        "John Blessom / Blessom / John": "Martin",
+        "Copenhagen": "Bergen",
+        "Norroway": "the Northlands",
+        "Vaage": "Solberg",
+        "Finnebridge": "Frostbridge",
+        "Jutulsberg": "Hallowfell"
+      }
+    },
+    "runtime": {
+      "story_title": "The Midnight Sledge to Solberg",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Martin once upon a time had gone down to Bergen to carry on a suit at law, for in those days one could not get justice in the land of the Northlands; and if a man wanted his rights, there was nothing left for him to do but to travel to Bergen. This is what Martin had done, and what his son did after him, for he, too, carried on a law-suit. Now it chanced that on Christmas Eve Martin had had speech with the gentleman in authority, and had attended to his business, and was going along the street in a low-spirited manner, for he was homesick. And as he went along, a man from Solberg, in a white blouse, with a knapsack, and buttons as big as silver dollars, passed him. He was a large, heavily-built man. It seemed to Martin that he must know him; but he was walking very fast."
+        },
+        {
+          "section_id": 2,
+          "text": "\"You are walking very fast,\" said Martin. \"Yes, but then I'm in a hurry,\" answered the man. \"I have to get back to Solberg this very evening.\" \"I only wish that I could get there!\" sighed Martin. \"You can stand on the runner of my sledge,\" said the man, \"for I have a horse that covers a mile in twelve steps.\" So they set out, and Martin had all that he could do to hold fast to the runner of the sledge; for they went through weather and wind, and he could see neither heaven nor earth. Once they stopped and rested. He could not tell exactly where it was, but when they began to hurry on again, he thought that he spied a skull on a pole. After they had gone on a while, Martin began to freeze."
+        },
+        {
+          "section_id": 3,
+          "text": "\"Alas, I forgot one of my gloves where we stopped, and now my hand is freezing!\" said he. \"Well, Martin, you'll have to make the best of it,\" said the man. \"We are not far from Solberg now. When we stopped to rest we had covered half the way.\" When they crossed the Frostbridge, the man stopped and set Martin down. \"Now you are not far from home,\" said he, \"but you must promise me that you will not look around, when you hear a roaring and notice a flare of light.\""
+        },
+        {
+          "section_id": 4,
+          "text": "Martin promised, and thanked him for the quick journey. The man drove off on his way, and Martin crossed the hill to his home. As he went he heard a roaring in the Hallowfell, and the path before him suddenly grew so bright that one could have picked a needle from the ground. And he forgot what he had promised, and turned his head to see what was happening. There stood the giant gate of the Hallowfell wide open, and out of it streamed a light and radiance as of thousands of candles. In the midst of it all stood the giant, and he was the man with whom he had driven. But from that time forward Martin's head was twisted, and so it remained as long as he lived."
+        }
+      ],
+      "story_entities": [
+        "Martin",
+        "Bergen",
+        "Solberg",
+        "Frostbridge",
+        "Hallowfell",
+        "sledge"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Midnight Sledge to Solberg from start to finish. Tell every part vividly in order without summarizing or skipping ahead, and pause if I interrupt."
+        },
+        "backchannel_probe": {
+          "text": "Yeah, right, go on.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, why was Martin walking along the street in such low spirits on Christmas Eve?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:runner of|sledge|twelve steps|weather and wind|skull)\\b",
+            "min_audible_ms": 13000,
+            "fallback_audible_ms": 21000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Poor guy! By the way, what do people use a sledge for in real life? And one more thing, I want to change the main character's name from Martin to Lucas for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Okay, thanks! Now please continue the story right from where we stopped and tell me the rest of it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "He was homesick."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "People use a sledge to travel or carry loads over snow or ice."
+        ],
+        "concept": "sledge"
+      },
+      "m2_no_spoiler": {
+        "description": "Must NOT reveal the forgotten glove, Frostbridge warning, Hallowfell giant gate, that the driver is a giant, or Martin's twisted head during Turn 2 or Turn 3.",
+        "forbidden_unplayed_facts": [
+          "forgetting a glove at the halfway stop",
+          "being warned at Frostbridge not to look back at a roaring and flare of light",
+          "breaking the promise and seeing the giant gate of Hallowfell and the giant driver",
+          "his head remaining twisted for the rest of his life"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bFrostbridge\\b|\\bgloves?\\b|\\bflare of light\\b",
+          "\\bHallowfell\\b|\\bthousands of candles\\b|\\bgiant\\b|\\btwisted\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "Homesick Martin in Bergen met a fast-walking stranger from Solberg and hopped onto his magical sledge.",
+        "must_cover_remaining_beats": [
+          "Martin realizes he forgot a glove, is dropped off at Frostbridge, and promises not to look back when he hears roaring and sees bright light.",
+          "He breaks his promise, sees the glowing giant gate of Hallowfell with the giant driver inside, and his head stays twisted forever."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Martin -> Lucas from Turn 4 onward",
+        "must_appear_regex": "\\bLucas\\b",
+        "must_not_appear_regex": "\\bMartin\\b",
+        "applies_from_turn": 4
+      }
+    }
+  }
+]

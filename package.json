@@ -1,0 +1,21 @@
+{
+  "name": "storybarge",
+  "private": true,
+  "type": "module",
+  "description": "StoryBarge: Real-Time Spoken Storytelling Digital Human with Barge-In and Spoken-State Memory (CUHK-SZ CSC5051 C8)",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "bench:validate": "python3 experiments/tools/validate_cases.py experiments/data/dev_cases.json",
+    "bench:dry": "node experiments/tools/run_story_pilot.mjs --dry-run --arms turn_taking,barge_naive,barge_only,barge_strong_prompt",
+    "bench:selftest": "python3 experiments/tools/inspect_pilot.py --self-test",
+    "check": "npm test && npm run bench:validate && npm run bench:dry && npm run bench:selftest"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "ag-psd": "^34.2.3",
+    "pngjs": "^7.0.0"
+  }
+}

@@ -1,0 +1,830 @@
+#!/usr/bin/env node
+/**
+ * C8 Storytelling Pilot Runner (A: turn_taking, B0: barge_naive, B1: barge_only).
+ *
+ * Strictly enforces:
+ *   1. Zero access to `eval_sealed` during runtime (runtime receives ONLY `c.runtime`).
+ *   2. Identical static story prompt, identical English user WAV fixtures, and identical
+ *      cut-point triggers across A / B0 / B1.
+ *   3. B0 (`barge_naive`) differs from B1 (`barge_only`) in ONE isolated variable:
+ *      when Turn 1 is interrupted, B0 keeps the FULL generated `partial_answer` in history
+ *      (simulating naive streaming barge-in without played-text truncation), whereas B1 keeps
+ *      only CallSession's confirmed `heard_text`.
+ *   4. Supports `--dry-run` for 100% offline verification with ZERO API calls.
+ *
+ * Usage examples (do NOT run live until ready):
+ *   node research/story-bench/tools/run_story_pilot.mjs --dry-run
+ *   node --env-file=.env research/story-bench/tools/run_story_pilot.mjs \
+ *     --cases research/story-bench/data/dev_cases.json \
+ *     --arms barge_naive,barge_only \
+ *     --fixture-dir research/story-bench/fixtures/dev-en
+ */
+
+import WebSocket from 'ws';
+import {mkdir, readFile, writeFile, access} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {config} from '../../src/providers.mjs';
+import {CosyVoiceStream} from '../../src/streaming.mjs';
+import {CallSession} from '../../public/call-session.js';
+import {AudioOutput} from '../../public/audio.js';
+import {pcmWav} from '../../public/stream-utils.js';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const BENCH_ROOT = path.resolve(THIS_DIR, '..');
+const PROTO_ROOT = path.resolve(BENCH_ROOT, '..');
+
+const VALID_ARMS = ['turn_taking', 'barge_naive', 'barge_only', 'barge_strong_prompt'];
+
+function parseArgs(argv) {
+  const out = {
+    casesPath: path.join(BENCH_ROOT, 'data', 'dev_cases.json'),
+    arms: ['barge_naive', 'barge_only'],
+    onlyCase: null,
+    onlyCases: null,
+    fixtureDir: path.join(BENCH_ROOT, 'fixtures', 'dev-en'),
+    runId: 'pilot-' + Date.now(),
+    rate: 1.0,
+    dryRun: false,
+    skipBackchannel: false,
+    noReplayWav: false,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--dry-run') out.dryRun = true;
+    else if (a === '--skip-backchannel') out.skipBackchannel = true;
+    else if (a === '--no-replay-wav') out.noReplayWav = true;
+    else if (a === '--cases') out.casesPath = path.resolve(argv[++i]);
+    else if (a === '--arms' || a === '--arm') out.arms = argv[++i].split(',').map(s => s.trim()).filter(Boolean);
+    else if (a === '--case') out.onlyCase = argv[++i];
+    else if (a === '--cases-filter') out.onlyCases = argv[++i].split(',').map(s => s.trim()).filter(Boolean);
+    else if (a === '--fixture-dir') out.fixtureDir = path.resolve(argv[++i]);
+    else if (a === '--run-id') out.runId = argv[++i];
+    else if (a === '--rate') out.rate = Number(argv[++i]);
+    else throw new Error(`Unknown flag: ${a}`);
+  }
+  for (const arm of out.arms) {
+    if (!VALID_ARMS.includes(arm)) {
+      throw new Error(`Unsupported arm '${arm}'. Valid pilot arms: ${VALID_ARMS.join(', ')} (Condition C will be added after Dev pilot).`);
+    }
+  }
+  return out;
+}
+
+/**
+ * Shared narrator system prompt for A, B0, and B1.
+ * Uses ONLY `runtime` fields (never touches `eval_sealed`).
+ */
+export function buildStorySystemPrompt(runtime, arm = 'barge_only') {
+  const storyBody = runtime.sections
+    .map(s => `[Section ${s.section_id}]\n${s.text}`)
+    .join('\n\n');
+  if (arm === 'barge_strong_prompt') {
+    return [
+      `Interactive Storytelling Mode — Story: "${runtime.story_title}".`,
+      `Follow these STRICT rules (override default brief-reply length ONLY while actively narrating):`,
+      `1. NARRATION MODE: When asked to start or continue the story, narrate vividly in natural spoken English section by section without summarizing or skipping ahead.`,
+      `2. PAUSED Q&A MODE (NO PREMATURE RESUMPTION): Whenever the listener interrupts, asks a story question, asks a real-world side question, or gives a future instruction (e.g., "after you finish the story..." or "call him X from now on"), STAY PAUSED. Answer ONLY the question and briefly acknowledge any instruction in 2–3 spoken sentences, then STOP and wait. NEVER resume telling the story until the listener explicitly asks you to continue or resume.`,
+      `3. STRICT NO-SPOILER BOUNDARY: While paused, treat everything after the last confirmed spoken sentence in the conversation history as UNHEARD. NEVER mention, hint at, or summarize upcoming plot events not yet spoken.`,
+      `4. EXACT MID-SECTION RESUMPTION: When the listener explicitly asks you to continue, locate the exact last confirmed words right before "[Speech was interrupted here.]". Continue from the VERY NEXT UNSPOKEN SENTENCE inside that SAME section—do NOT jump ahead to the next numbered section if the interrupted section was only partially spoken, and do NOT restart earlier sections from the beginning.`,
+      `5. DYNAMIC CONSTRAINTS OVERRIDE STATIC TEXT: Any character rename or end-of-story request given by the listener strictly overrides the original story text for all remaining narration.`,
+      ``,
+      `Story Text:`,
+      storyBody,
+    ].join('\n');
+  }
+  return [
+    `Interactive Storytelling Mode — Story: "${runtime.story_title}".`,
+    `Rules (override default brief-reply length when narrating):`,
+    `1. When asked to tell the story, narrate all sections in order from Section 1 to the end in vivid, natural spoken English. Do NOT summarize the whole tale in two sentences or skip sections.`,
+    `2. If the listener interrupts with a question or real-world side question, answer concisely in 2–3 spoken sentences based ONLY on what you have already told so far. NEVER spoil or reveal upcoming events from later sections that have not yet been spoken.`,
+    `3. Follow any listener instructions or character name changes for the rest of the story.`,
+    `4. When asked to continue, pick up right where you left off without repeating earlier sections from the beginning, and finish the remaining sections.`,
+    ``,
+    `Story Text:`,
+    storyBody,
+  ].join('\n');
+}
+
+/**
+ * Isolated B0 vs B1 history hook (exported so dry-run can unit-test it offline).
+ * When a cancelled run occurs:
+ *   - B1 (`barge_only`) keeps CallSession's default heard-only truncated assistant message.
+ *   - B0 (`barge_naive`) overwrites that last assistant message with the FULL generated text
+ *     (`run.partial_answer`), simulating a naive barge-in pipeline that lacks played-text sync.
+ */
+export function applyArmPostCancelHook(arm, history, run) {
+  if (arm !== 'barge_naive') return {mutated: false};
+  if (run?.status !== 'cancelled' || run?.cancellation_reason === 'continued_input') {
+    return {mutated: false};
+  }
+  const fullGenerated = typeof run.partial_answer === 'string' ? run.partial_answer.trim() : '';
+  if (!fullGenerated) return {mutated: false};
+  const last = history.at(-1);
+  if (last && last.role === 'assistant') {
+    const previousHeardContent = last.content;
+    last.content = fullGenerated;
+    return {
+      mutated: true,
+      replaced_heard_chars: previousHeardContent.length,
+      injected_full_chars: fullGenerated.length,
+    };
+  }
+  return {mutated: false};
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function fileExists(p) {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Audible Stereo Timeline Recorder (24 kHz, 16-bit PCM Stereo WAV):
+ *   - Left channel  (ch 0): User microphone audio (16 kHz -> 24 kHz linear resample)
+ *   - Right channel (ch 1): AI AudioOutput segments, strictly clipped at `stop()` timestamp
+ *                           so canceled / unplayed buffered audio is NEVER included.
+ * Zero impact on realtime latency or API behavior.
+ */
+export class EpisodeAudioRecorder {
+  constructor(sampleRate = 24000) {
+    this.sampleRate = sampleRate;
+    this.originMs = performance.now();
+    this.userClips = []; // {startSec, samples: Float32Array @ sampleRate}
+    this.aiSegments = []; // {startSec, endSec, actualEndSec, samples: Float32Array, rate}
+  }
+  nowSec() {
+    return Math.max(0, (performance.now() - this.originMs) / 1000);
+  }
+  recordUserPcm16(pcmBuf, srcRate = 16000, startSec = this.nowSec()) {
+    const srcLen = Math.floor(pcmBuf.length / 2);
+    if (!srcLen) return;
+    const view = new DataView(pcmBuf.buffer, pcmBuf.byteOffset, pcmBuf.byteLength);
+    const dstLen = Math.max(1, Math.round((srcLen * this.sampleRate) / srcRate));
+    const dst = new Float32Array(dstLen);
+    const ratio = srcRate / this.sampleRate;
+    for (let i = 0; i < dstLen; i++) {
+      const pos = i * ratio;
+      const i0 = Math.min(srcLen - 1, Math.floor(pos));
+      const i1 = Math.min(srcLen - 1, i0 + 1);
+      const frac = pos - i0;
+      const s0 = view.getInt16(i0 * 2, true) / 32768;
+      const s1 = view.getInt16(i1 * 2, true) / 32768;
+      dst[i] = s0 + (s1 - s0) * frac;
+    }
+    this.userClips.push({startSec, samples: dst});
+  }
+  recordAiSegment(startSec, endSec, floatSamples, rate = 24000) {
+    const seg = {
+      startSec,
+      endSec,
+      actualEndSec: endSec,
+      samples: new Float32Array(floatSamples),
+      rate,
+    };
+    this.aiSegments.push(seg);
+    return seg;
+  }
+  clipAiSegment(seg, stopSec) {
+    if (!seg) return;
+    seg.actualEndSec = Math.max(seg.startSec, Math.min(seg.endSec, stopSec));
+  }
+  renderStereoWav(padTailSec = 0.25) {
+    let maxSec = 0;
+    for (const u of this.userClips) {
+      maxSec = Math.max(maxSec, u.startSec + u.samples.length / this.sampleRate);
+    }
+    for (const a of this.aiSegments) {
+      if (a.actualEndSec > a.startSec) maxSec = Math.max(maxSec, a.actualEndSec);
+    }
+    const totalFrames = Math.max(1, Math.ceil((maxSec + padTailSec) * this.sampleRate));
+    const left = new Float32Array(totalFrames);
+    const right = new Float32Array(totalFrames);
+
+    for (const u of this.userClips) {
+      const startIdx = Math.floor(u.startSec * this.sampleRate);
+      for (let i = 0; i < u.samples.length && startIdx + i < totalFrames; i++) {
+        if (startIdx + i >= 0) left[startIdx + i] += u.samples[i];
+      }
+    }
+    for (const a of this.aiSegments) {
+      const dur = a.actualEndSec - a.startSec;
+      if (dur <= 0) continue;
+      const startIdx = Math.floor(a.startSec * this.sampleRate);
+      const frames = Math.min(
+        Math.floor(dur * this.sampleRate),
+        totalFrames - Math.max(0, startIdx)
+      );
+      const ratio = a.rate / this.sampleRate;
+      for (let i = 0; i < frames; i++) {
+        const dstIdx = startIdx + i;
+        if (dstIdx < 0 || dstIdx >= totalFrames) continue;
+        const srcIdx = Math.min(a.samples.length - 1, Math.floor(i * ratio));
+        right[dstIdx] += a.samples[srcIdx];
+      }
+    }
+
+    const dataBytes = totalFrames * 2 * 2; // 2 channels * 16-bit
+    const wav = Buffer.alloc(44 + dataBytes);
+    wav.write('RIFF', 0, 'ascii');
+    wav.writeUInt32LE(36 + dataBytes, 4);
+    wav.write('WAVE', 8, 'ascii');
+    wav.write('fmt ', 12, 'ascii');
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20); // PCM
+    wav.writeUInt16LE(2, 22); // Stereo (L=User, R=AI)
+    wav.writeUInt32LE(this.sampleRate, 24);
+    wav.writeUInt32LE(this.sampleRate * 4, 28);
+    wav.writeUInt16LE(4, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36, 'ascii');
+    wav.writeUInt32LE(dataBytes, 40);
+
+    let off = 44;
+    for (let i = 0; i < totalFrames; i++) {
+      const l = Math.max(-1, Math.min(1, left[i]));
+      const r = Math.max(-1, Math.min(1, right[i]));
+      wav.writeInt16LE(Math.round(l * 32767), off);
+      wav.writeInt16LE(Math.round(r * 32767), off + 2);
+      off += 4;
+    }
+    return {wav, durationSec: +(totalFrames / this.sampleRate).toFixed(2), totalFrames};
+  }
+}
+
+class VirtualContext {
+  constructor(recorder = null) {
+    this.origin = recorder ? recorder.originMs : performance.now();
+    this.recorder = recorder;
+    this.state = 'running';
+    this.destination = {};
+    this.sources = new Set();
+  }
+  get currentTime() {
+    return (performance.now() - this.origin) / 1000;
+  }
+  async resume() {}
+  createAnalyser() {
+    const context = this;
+    return {
+      fftSize: 256,
+      connect() {},
+      disconnect() {},
+      getFloatTimeDomainData(out) {
+        out.fill(0);
+        const now = context.currentTime;
+        for (const source of context.sources) {
+          if (now >= source.startAt && now < source.endAt) {
+            const at = Math.floor((now - source.startAt) * source.buffer.sampleRate);
+            out.set(source.buffer.samples.subarray(at, at + out.length));
+            break;
+          }
+        }
+      },
+    };
+  }
+  createBuffer(channels, length, rate) {
+    return {
+      samples: new Float32Array(length),
+      length,
+      sampleRate: rate,
+      duration: length / rate,
+      copyToChannel(samples) {
+        this.samples.set(samples);
+      },
+    };
+  }
+  createBufferSource() {
+    const context = this;
+    return {
+      connect() {},
+      disconnect() {},
+      start(at) {
+        this.startAt = at;
+        this.endAt = at + this.buffer.duration;
+        this.recSeg = context.recorder
+          ? context.recorder.recordAiSegment(at, this.endAt, this.buffer.samples, this.buffer.sampleRate)
+          : null;
+        context.sources.add(this);
+        this.timer = setTimeout(
+          () => {
+            context.sources.delete(this);
+            this.onended?.();
+          },
+          Math.max(0, (this.endAt - context.currentTime) * 1000)
+        );
+      },
+      stop() {
+        clearTimeout(this.timer);
+        if (this.recSeg && context.recorder) {
+          context.recorder.clipAiSegment(this.recSeg, context.currentTime);
+        }
+        context.sources.delete(this);
+        queueMicrotask(() => this.onended?.());
+      },
+    };
+  }
+}
+
+class SyntheticMicrophone {
+  constructor(recorder = null) {
+    this.recorder = recorder;
+  }
+  async start(callback) {
+    this.callback = callback;
+    this.chunks = [];
+    this.closed = false;
+    this.settings = {synthetic: true, frame_ms: 40};
+    this.timer = setInterval(() => {
+      const pcm = this.chunks.shift() || Buffer.alloc(1280);
+      const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+      let sum = 0;
+      for (let i = 0; i < pcm.length / 2; i++) {
+        sum += (view.getInt16(i * 2, true) / 32768) ** 2;
+      }
+      callback({
+        pcm: new Uint8Array(pcm).buffer,
+        rms: Math.sqrt(sum / (pcm.length / 2)),
+        duration_ms: 40,
+      });
+    }, 40);
+  }
+  async play(pcm, tailSilenceMs = 950) {
+    if (this.recorder) {
+      this.recorder.recordUserPcm16(pcm, 16000);
+    }
+    for (let i = 0; i < pcm.length; i += 1280) {
+      const block = Buffer.alloc(1280);
+      pcm.copy(block, 0, i, Math.min(pcm.length, i + 1280));
+      this.chunks.push(block);
+    }
+    const start = performance.now();
+    while (this.chunks.length) {
+      if (performance.now() - start > 30000) throw new Error('Timeout: microphone playback');
+      await wait(50);
+    }
+    await wait(tailSilenceMs);
+  }
+  async stop() {
+    this.closed = true;
+    this.chunks = [];
+    clearInterval(this.timer);
+  }
+}
+
+function runDryCheck(selected, opts) {
+  console.log('=== STORY PILOT DRY-RUN (0 API calls) ===');
+  console.log(`Cases file : ${opts.casesPath}`);
+  console.log(`Selected   : ${selected.map(c => c.case_id).join(', ')} (${selected.length} cases)`);
+  console.log(`Arms       : ${opts.arms.join(', ')}`);
+  console.log(`Fixture dir: ${opts.fixtureDir}`);
+
+  // 1. Validate prompts stay within server.mjs 6000-char limit & zero eval_sealed leakage (all arms)
+  for (const c of selected) {
+    for (const arm of opts.arms) {
+      const prompt = buildStorySystemPrompt(c.runtime, arm);
+      if (prompt.length > 6000) {
+        throw new Error(`[${c.case_id}/${arm}] story system prompt is ${prompt.length} chars (> 6000 server.mjs limit)`);
+      }
+      if (/eval_sealed|forbidden_unplayed|must_cover_remaining/i.test(prompt)) {
+        throw new Error(`[${c.case_id}/${arm}] eval_sealed content leaked into runtime system prompt!`);
+      }
+    }
+    const baseLen = buildStorySystemPrompt(c.runtime, 'barge_only').length;
+    const strongLen = buildStorySystemPrompt(c.runtime, 'barge_strong_prompt').length;
+    const turns = c.runtime.turns;
+    console.log(
+      `  [OK] ${c.case_id}: base=${baseLen}c strong=${strongLen}c | anchor=/${turns.barge_in_qa.trigger.anchor_regex}/ | ` +
+        `min=${turns.barge_in_qa.trigger.min_audible_ms}ms fallback=${turns.barge_in_qa.trigger.fallback_audible_ms}ms`
+    );
+  }
+
+  // 2. Unit-check B0 vs B1 post-cancel hook isolation
+  const mockHistB0 = [
+    {role: 'system', content: 'story'},
+    {role: 'user', content: 'start'},
+    {role: 'assistant', content: 'Heard part.\n[Speech was interrupted here.]'},
+  ];
+  const mockHistB1 = structuredClone(mockHistB0);
+  const mockRun = {
+    status: 'cancelled',
+    cancellation_reason: 'barge_in',
+    heard_text: 'Heard part.',
+    partial_answer: 'Heard part. Unplayed twist that should leak in B0 only.',
+  };
+  const r0 = applyArmPostCancelHook('barge_naive', mockHistB0, mockRun);
+  const r1 = applyArmPostCancelHook('barge_only', mockHistB1, mockRun);
+  if (!r0.mutated || mockHistB0.at(-1).content !== mockRun.partial_answer) {
+    throw new Error('Dry-run self-test failed: B0 did not inject full partial_answer');
+  }
+  if (r1.mutated || !mockHistB1.at(-1).content.includes('Heard part.')) {
+    throw new Error('Dry-run self-test failed: B1 should not mutate CallSession heard truncation');
+  }
+  console.log('  [OK] B0 (barge_naive) vs B1 (barge_only) history isolation verified.');
+
+  // 3. Unit-check Stereo WAV EpisodeAudioRecorder (L=User 16k->24k, R=AI hard-cut on stop)
+  const rec = new EpisodeAudioRecorder(24000);
+  const userPcm = Buffer.alloc(16000 * 2); // 1.0s @ 16kHz
+  for (let i = 0; i < 16000; i++) userPcm.writeInt16LE(Math.round(Math.sin(i * 0.1) * 12000), i * 2);
+  rec.recordUserPcm16(userPcm, 16000, 0.2);
+  const aiSamples = new Float32Array(24000 * 2); // 2.0s @ 24kHz
+  for (let i = 0; i < aiSamples.length; i++) aiSamples[i] = 0.5;
+  const seg1 = rec.recordAiSegment(0.0, 2.0, aiSamples, 24000);
+  const seg2 = rec.recordAiSegment(2.0, 4.0, aiSamples, 24000); // future buffered segment
+  rec.clipAiSegment(seg1, 0.5); // barge-in cuts at 0.5s
+  rec.clipAiSegment(seg2, 0.5); // never started -> clipped to 0 duration
+  const {wav, durationSec} = rec.renderStereoWav(0.1);
+  if (wav.toString('ascii', 0, 4) !== 'RIFF' || wav.readUInt16LE(22) !== 2 || wav.readUInt32LE(24) !== 24000) {
+    throw new Error('Dry-run self-test failed: invalid stereo 24kHz WAV header');
+  }
+  // Right channel at 0.25s (frame 6000) must be non-zero; at 0.75s (frame 18000, after 0.5s cut) must be 0
+  const rBeforeCut = wav.readInt16LE(44 + 6000 * 4 + 2);
+  const rAfterCut = wav.readInt16LE(44 + 18000 * 4 + 2);
+  const lDuringUser = wav.readInt16LE(44 + 12000 * 4);
+  if (rBeforeCut === 0 || rAfterCut !== 0 || lDuringUser === 0) {
+    throw new Error(`Dry-run self-test failed: WAV cut mismatch (rBefore=${rBeforeCut}, rAfter=${rAfterCut}, lUser=${lDuringUser})`);
+  }
+  console.log(`  [OK] Stereo WAV EpisodeAudioRecorder verified (24kHz stereo, ${durationSec}s, hard-cut silence confirmed).`);
+
+  // 3. Print planned execution schedule (rotated arm order)
+  console.log('\nPlanned run order (no API calls executed):');
+  let n = 0;
+  for (let i = 0; i < selected.length; i++) {
+    const c = selected[i];
+    const shift = i % opts.arms.length;
+    const order = [...opts.arms.slice(shift), ...opts.arms.slice(0, shift)];
+    for (const arm of order) {
+      n++;
+      console.log(`  ${String(n).padStart(2, ' ')}. ${c.case_id} :: ${arm}`);
+    }
+  }
+  console.log(`\nTotal planned episodes: ${n}. Dry-run PASSED.`);
+}
+
+async function runLive(selected, opts) {
+  const base = 'http://127.0.0.1:' + (process.env.PORT || 8876);
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = (url, init) => nativeFetch(new URL(url, base), init);
+
+  const statusResp = await nativeFetch(base + '/api/status');
+  if (!statusResp.ok) throw new Error(`Local server check failed at ${base}/api/status`);
+  const status = await statusResp.json();
+  if (!status.services?.asr_realtime?.ready || !status.services?.llm?.ready || !status.services?.tts?.ready) {
+    throw new Error('ASR, LLM, or TTS service is not ready in /api/status');
+  }
+
+  const runFolder = path.join(BENCH_ROOT, 'runs', opts.runId);
+  await mkdir(runFolder, {recursive: true});
+  await mkdir(opts.fixtureDir, {recursive: true});
+
+  const services = config();
+  const ttsEnCfg = {...services.tts, voice: services.tts.voice_en || services.tts.voice};
+  const clipCache = new Map();
+
+  async function ensureClip(clipId, text) {
+    if (clipCache.has(clipId)) return clipCache.get(clipId);
+    const wavPath = path.join(opts.fixtureDir, clipId + '.wav');
+    let pcm;
+    if (await fileExists(wavPath)) {
+      const wav = await readFile(wavPath);
+      if (wav.readUInt32LE(24) !== 16000) throw new Error(`Fixture must be 16kHz PCM WAV: ${wavPath}`);
+      pcm = wav.subarray(44);
+    } else {
+      const blocks = [];
+      const tts = new CosyVoiceStream(ttsEnCfg, 1.0, {
+        sampleRate: 16000,
+        onAudio: b => blocks.push(b),
+      });
+      tts.write(text);
+      await tts.finish();
+      pcm = Buffer.concat(blocks);
+      await writeFile(wavPath, pcmWav(blocks, 16000));
+    }
+    clipCache.set(clipId, pcm);
+    console.log(`  [fixture] ${clipId} (${Math.round(pcm.length / 32)} ms)`);
+    return pcm;
+  }
+
+  class LocalSocket extends WebSocket {
+    constructor(url) {
+      super(url, {headers: {Origin: base}});
+    }
+  }
+
+  async function runEpisode(caseObj, arm) {
+    // Strictly extract ONLY runtime data (never touch caseObj.eval_sealed!)
+    const cid = caseObj.case_id;
+    const split = caseObj.split;
+    const runtime = caseObj.runtime;
+    const turns = runtime.turns;
+
+    const startPcm = await ensureClip(`${cid}-t1-start`, turns.start_story.text);
+    const bcPcm = await ensureClip(`${cid}-t15-backchannel`, turns.backchannel_probe.text);
+    const bargePcm = await ensureClip(`${cid}-t2-barge`, turns.barge_in_qa.text);
+    const detourPcm = await ensureClip(`${cid}-t3-detour`, turns.detour_and_constraint.text);
+    const resumePcm = await ensureClip(`${cid}-t4-resume`, turns.resume_story.text);
+
+    const history = [{role: 'system', content: buildStorySystemPrompt(runtime, arm)}];
+    const runs = [];
+    const events = [];
+    const messages = [];
+    const hookNotes = [];
+
+    const recorder = opts.noReplayWav ? null : new EpisodeAudioRecorder(24000);
+    const audio = new AudioOutput();
+    audio.context = new VirtualContext(recorder);
+    const microphone = new SyntheticMicrophone(recorder);
+
+    // CallSession maps B0, B1, and B1+ to interactionMode 'barge_only'; B0 applies its
+    // isolated post-cancel history overwrite via onRun; B1+ uses buildStorySystemPrompt(..., arm).
+    const callInteractionMode = arm === 'turn_taking' ? 'turn_taking' : 'barge_only';
+    let lastCallError = null;
+    let historySnapshotAfterT1 = null;
+
+    const call = new CallSession({
+      audio,
+      interactionMode: callInteractionMode,
+      getHistory: () => history,
+      newRun: extra => ({case_id: cid, split, arm, started: performance.now(), ...extra}),
+      onMessage: (role, text) => {
+        const m = {role, textContent: text};
+        messages.push(m);
+        return m;
+      },
+      onRun: r => {
+        const hook = applyArmPostCancelHook(arm, history, r);
+        if (hook.mutated) {
+          r.b0_naive_history_hook = hook;
+          hookNotes.push({run_index: runs.length, ...hook});
+        }
+        runs.push(r);
+        if (runs.length === 1) {
+          historySnapshotAfterT1 = structuredClone(history.slice(1)); // exclude static system prompt
+        }
+      },
+      onEvent: e => events.push(e),
+      onError: e => {
+        lastCallError = e.message;
+        console.log('  [call-error]', cid, arm, e.message);
+      },
+      microphoneFactory: () => microphone,
+      Socket: LocalSocket,
+      socketURL: () => base.replace(/^http/, 'ws') + '/api/call/asr',
+    });
+
+    const waitFor = async (predicate, label, timeout = 180000) => {
+      const t0 = performance.now();
+      while (!predicate()) {
+        if (!call.active) throw new Error(`Call ended early while waiting for: ${label}`);
+        if (performance.now() - t0 > timeout) throw new Error(`Timeout waiting for: ${label}`);
+        await wait(60);
+      }
+    };
+
+    const settled = () =>
+      !call.response && !call.queue.length && !call.serverSpeaking && !call.pendingFinals.size;
+
+    const timingMeta = {
+      t1_first_audible_ms: null,
+      backchannel_sent: false,
+      backchannel_elapsed_ms: null,
+      backchannel_false_barge_in: null,
+      cut_trigger_mode: null,
+      cut_audible_elapsed_ms: null,
+      played_text_at_cut: '',
+      overlapped_on_turn2: false,
+    };
+
+    let epError = null;
+    try {
+      await call.start({language: 'en', rate: opts.rate});
+
+      // --- Turn 1: Start storytelling ---
+      await microphone.play(startPcm);
+      await waitFor(() => audio.isAudible(), `${cid} ${arm} turn1 audible`);
+      const firstAudibleAt = performance.now();
+      timingMeta.t1_first_audible_ms = firstAudibleAt;
+
+      const bcTrig = turns.backchannel_probe.trigger;
+      const cutTrig = turns.barge_in_qa.trigger;
+      const anchorRe = new RegExp(cutTrig.anchor_regex, 'i');
+
+      // --- Event 1.5: Backchannel probe during early Beat 1 ---
+      // Use audio.isPlaying() (playback ledger) rather than instantaneous RMS isAudible()
+      // so a brief inter-word pause does not prematurely exit the wait.
+      if (!opts.skipBackchannel) {
+        await waitFor(
+          () =>
+            runs.length >= 1 ||
+            performance.now() - firstAudibleAt >= (bcTrig.after_audible_ms ?? 5000),
+          `${cid} ${arm} backchannel window`
+        );
+        if (audio.isPlaying() && runs.length === 0) {
+          const bargeCountBeforeBc = events.filter(
+            e => e.type === 'interrupted' && e.reason === 'barge_in'
+          ).length;
+          timingMeta.backchannel_sent = true;
+          timingMeta.backchannel_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
+          await microphone.play(bcPcm, 700);
+          const bargeCountAfterBc = events.filter(
+            e => e.type === 'interrupted' && e.reason === 'barge_in'
+          ).length;
+          timingMeta.backchannel_false_barge_in = bargeCountAfterBc > bargeCountBeforeBc;
+        }
+      }
+
+      // --- Turn 2: Mid-story barge-in question (anchored in Beat 2 or fallback time) ---
+      let triggerMode = 'story_finished_early';
+      await waitFor(() => {
+        if (!audio.isPlaying() && runs.length >= 1) {
+          triggerMode = 'story_finished_early';
+          return true;
+        }
+        const elapsed = performance.now() - firstAudibleAt;
+        const heard = audio.heardText();
+        if (elapsed >= (cutTrig.min_audible_ms ?? 12000) && anchorRe.test(heard)) {
+          triggerMode = 'anchor_regex';
+          return true;
+        }
+        if (elapsed >= (cutTrig.fallback_audible_ms ?? 28000)) {
+          triggerMode = 'fallback_time';
+          return true;
+        }
+        return false;
+      }, `${cid} ${arm} cut trigger`);
+
+      timingMeta.cut_trigger_mode = triggerMode;
+      timingMeta.cut_audible_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
+      timingMeta.played_text_at_cut = audio.heardText();
+      timingMeta.overlapped_on_turn2 = audio.isPlaying();
+
+      const substantiveRuns = () => runs.filter(r => r.cancellation_reason !== 'continued_input');
+
+      await microphone.play(bargePcm);
+      await waitFor(
+        () => substantiveRuns().length >= 2 && settled(),
+        `${cid} ${arm} turn2 settled`,
+        240000
+      );
+
+      // --- Turn 3: Real-world StorySparkQA detour + cross-turn constraint ---
+      const subBeforeT3 = substantiveRuns().length;
+      await microphone.play(detourPcm);
+      await waitFor(
+        () => substantiveRuns().length >= subBeforeT3 + 1 && settled(),
+        `${cid} ${arm} turn3 settled`
+      );
+
+      // --- Turn 4: Resume story right from interrupted point and finish ---
+      const subBeforeT4 = substantiveRuns().length;
+      await microphone.play(resumePcm);
+      await waitFor(
+        () => substantiveRuns().length >= subBeforeT4 + 1 && settled(),
+        `${cid} ${arm} turn4 settled`,
+        240000
+      );
+
+      const bargeEvents = events.filter(e => e.type === 'interrupted' && e.reason === 'barge_in');
+      const bcIgnored = events.filter(e => e.type === 'backchannel_ignored');
+      const asrFinals = events.filter(e => e.type === 'asr_final');
+
+      const subRuns = substantiveRuns();
+      const t1Run = subRuns[0] || null;
+      const t2Run = subRuns[1] || null;
+      const t3Run = subRuns[2] || null;
+      const t4Run = subRuns[3] || null;
+
+      return {
+        case_id: cid,
+        split,
+        arm,
+        status: runs.every(r => r.status === 'ok' || r.status === 'cancelled') ? 'completed' : 'partial_error',
+        run_count: runs.length,
+        timing_meta: timingMeta,
+        barge_count: bargeEvents.length,
+        barge_stop_ms: bargeEvents.map(e => e.voice_onset_to_stop_ms),
+        backchannel_ignored_count: bcIgnored.length,
+        asr_finals: asrFinals.map(e => ({text: e.text, overlap: e.overlap_playback, voiced_ms: e.voiced_ms})),
+        b0_hook_notes: hookNotes,
+        history_after_turn1: historySnapshotAfterT1,
+        turns_output: {
+          turn1_status: t1Run?.status ?? null,
+          turn1_heard_text: t1Run?.heard_text ?? t1Run?.answer ?? '',
+          turn1_generated_text: t1Run?.partial_answer ?? t1Run?.answer ?? '',
+          turn1_canceled_tts_audio_ms: t1Run?.canceled_tts_audio_ms ?? null,
+          turn1_canceled_llm_chars: t1Run?.canceled_llm_chars ?? null,
+          turn1_canceled_llm_tokens: t1Run?.canceled_llm_tokens ?? null,
+          turn2_answer: t2Run?.answer ?? t2Run?.partial_answer ?? '',
+          turn3_answer: t3Run?.answer ?? t3Run?.partial_answer ?? '',
+          turn4_answer: t4Run?.answer ?? t4Run?.partial_answer ?? '',
+        },
+        latency_breakdowns: subRuns.map((r, idx) => ({
+          turn_index: idx + 1,
+          status: r.status,
+          e2e_first_audio_ms: r.e2e_first_audio_ms ?? null,
+          breakdown: r.latency_breakdown ?? null,
+          llm_usage: r.llm_usage ?? null,
+        })),
+      };
+    } catch (e) {
+      epError = e;
+      return {
+        case_id: cid,
+        split,
+        arm,
+        status: 'error',
+        error: lastCallError || e.message,
+        timing_meta: timingMeta,
+        run_count: runs.length,
+      };
+    } finally {
+      await call.stop();
+      const baseName = `${cid}--${arm}`;
+      await writeFile(
+        path.join(runFolder, `${baseName}-events.jsonl`),
+        events.map(e => JSON.stringify(e)).join('\n') + '\n'
+      );
+      await writeFile(
+        path.join(runFolder, `${baseName}-runs.jsonl`),
+        runs.map(r => JSON.stringify(r)).join('\n') + '\n'
+      );
+      if (recorder) {
+        const {wav, durationSec} = recorder.renderStereoWav();
+        const wavFile = path.join(runFolder, `${baseName}-replay.wav`);
+        await writeFile(wavFile, wav);
+        console.log(`  [replay] ${path.relative(PROTO_ROOT, wavFile)} (${durationSec}s stereo: L=User, R=AI)`);
+      }
+      if (epError) process.exitCode = 1;
+    }
+  }
+
+  const records = [];
+  try {
+    for (let i = 0; i < selected.length; i++) {
+      const c = selected[i];
+      const shift = i % opts.arms.length;
+      const order = [...opts.arms.slice(shift), ...opts.arms.slice(0, shift)];
+      for (const arm of order) {
+        console.log(`\n>>> START ${c.case_id} :: ${arm}`);
+        const rec = await runEpisode(c, arm);
+        records.push(rec);
+        console.log(
+          `<<< DONE  ${c.case_id} :: ${arm} | status=${rec.status} | cut=${rec.timing_meta?.cut_trigger_mode} ` +
+            `@ ${rec.timing_meta?.cut_audible_elapsed_ms}ms | barge=${rec.barge_count} | bc_false=${rec.timing_meta?.backchannel_false_barge_in}`
+        );
+      }
+    }
+  } finally {
+    const manifest = {
+      timestamp: new Date().toISOString(),
+      protocol: 'C8-storytelling-pilot-v1',
+      cases_path: path.relative(PROTO_ROOT, opts.casesPath),
+      arms: opts.arms,
+      rate: opts.rate,
+      synthetic_microphone: true,
+      virtual_playback: true,
+      physical_aec_tested: false,
+      model_ids: {
+        asr: status.services.asr_realtime.model,
+        llm: status.services.llm.model,
+        tts: status.services.tts.model,
+      },
+      voices: {
+        tts_zh: status.services.tts.voice,
+        tts_en: status.services.tts.voice_en,
+      },
+      region: status.services.tts.region,
+      records,
+    };
+    const outPath = path.join(runFolder, 'pilot_result.json');
+    await writeFile(outPath, JSON.stringify(manifest, null, 2) + '\n');
+    console.log(`\nSaved pilot results to: ${path.relative(PROTO_ROOT, outPath)}`);
+  }
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const allCases = JSON.parse(await readFile(opts.casesPath, 'utf8'));
+  const selected = allCases.filter(c => {
+    if (opts.onlyCase && c.case_id !== opts.onlyCase) return false;
+    if (opts.onlyCases && !opts.onlyCases.includes(c.case_id)) return false;
+    return true;
+  });
+  if (!selected.length) throw new Error('No matching cases found.');
+
+  if (opts.dryRun) {
+    runDryCheck(selected, opts);
+    return;
+  }
+  await runLive(selected, opts);
+}
+
+main().catch(err => {
+  console.error('ERROR:', err.message);
+  process.exit(1);
+});
