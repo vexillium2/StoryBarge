@@ -81,8 +81,8 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
         "",
         "| Arm | Episodes | True Barge-In | BC False Barge-In | Stop Latency p50 (ms) | "
         "Turn2 TTFA p50 (ms) | Stackable Mean (ASR/LLM/TTS/Buf) | Canceled TTS Mean (ms) | "
-        "Canceled LLM Chars Mean | M2 Regex Clean | M4 Auto Pass |",
-        "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|",
+        "T1 TTS Util % | Canceled LLM Chars Mean | M2 Regex Clean | M4 Auto Pass |",
+        "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|",
     ]
 
     for arm, recs in by_arm.items():
@@ -127,7 +127,19 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
             for r in recs
             if isinstance((r.get("turns_output") or {}).get("turn1_canceled_llm_chars"), (int, float))
         ]
+        t1_utils = []
+        for r in recs:
+            au = r.get("audio_utilization") or {}
+            ratio = au.get("turn1_utilization_ratio")
+            if isinstance(ratio, (int, float)) and math.isfinite(ratio):
+                t1_utils.append(ratio * 100.0)
+            else:
+                played_est = (r.get("timing_meta") or {}).get("cut_audible_elapsed_ms")
+                canc = (r.get("turns_output") or {}).get("turn1_canceled_tts_audio_ms")
+                if isinstance(played_est, (int, float)) and isinstance(canc, (int, float)) and (played_est + canc) > 0:
+                    t1_utils.append((played_est / (played_est + canc)) * 100.0)
         canc_tts_mean = round(sum(canc_tts) / len(canc_tts), 1) if canc_tts else None
+        t1_util_mean = round(sum(t1_utils) / len(t1_utils), 1) if t1_utils else None
         canc_chars_mean = round(sum(canc_chars) / len(canc_chars), 1) if canc_chars else None
 
         m2_clean = 0
@@ -151,6 +163,7 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
             "turn2_ttfa_p50_ms": quantile(t2_ttfas, 0.5),
             "stackable_mean_ms": means,
             "canceled_tts_mean_ms": canc_tts_mean,
+            "t1_tts_utilization_mean_pct": t1_util_mean,
             "canceled_llm_chars_mean": canc_chars_mean,
             "m2_regex_clean": f"{m2_clean}/{n}",
             "m4_auto_pass": f"{m4_pass}/{n}",
@@ -160,6 +173,7 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
             f"| `{arm}` | {n} | {barge_ok}/{n} | {bc_false}/{len(bc_sent)} | "
             f"{summary[arm]['stop_latency_p50_ms'] or 'N/A'} | {summary[arm]['turn2_ttfa_p50_ms'] or 'N/A'} | "
             f"{seg_str} | {canc_tts_mean if canc_tts_mean is not None else 'N/A'} | "
+            f"{f'{t1_util_mean}%' if t1_util_mean is not None else 'N/A'} | "
             f"{canc_chars_mean if canc_chars_mean is not None else 'N/A'} | {m2_clean}/{n} | {m4_pass}/{n} |"
         )
 
@@ -182,6 +196,15 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
         )
         if rec.get("b0_hook_notes"):
             md.append(f"- **B0 Naive Hook Applied**: `{rec['b0_hook_notes']}`")
+        if rec.get("memory_final_snapshot"):
+            ms = rec["memory_final_snapshot"]
+            led = ms.get("ledger") or {}
+            md.append(
+                f"- **Condition C Memory**: state=`{ms.get('state')}` | "
+                f"units=`{led.get('unitIndex')}/{led.get('totalUnits')}` | "
+                f"constraints=`{len(ms.get('constraints') or [])}` | "
+                f"config=`{ms.get('config')}`"
+            )
         asr_texts = [f"{a.get('text')} (ov={a.get('overlap')})" for a in (rec.get("asr_finals") or [])]
         md.append(f"- **ASR Finals**: {asr_texts}")
         md.append(f"- **Turn 1 Heard Text** ({len(out.get('turn1_heard_text',''))} chars): {out.get('turn1_heard_text','')}")
@@ -294,6 +317,55 @@ def run_self_test() -> None:
                     }
                 ],
             },
+            {
+                "case_id": "dev_01_lucky_charm",
+                "split": "dev",
+                "arm": "c_full",
+                "status": "completed",
+                "barge_count": 1,
+                "barge_stop_ms": [780],
+                "timing_meta": {
+                    "backchannel_sent": True,
+                    "backchannel_false_barge_in": False,
+                    "cut_trigger_mode": "anchor_regex",
+                    "cut_audible_elapsed_ms": 15000,
+                },
+                "audio_utilization": {
+                    "turn1_played_audio_ms": 15000,
+                    "turn1_synthesized_audio_ms": 19000,
+                    "turn1_utilization_ratio": 0.7895,
+                    "episode_played_audio_ms": 75000,
+                    "episode_synthesized_audio_ms": 79000,
+                    "episode_utilization_ratio": 0.9494,
+                },
+                "memory_final_snapshot": {
+                    "state": "COMPLETED",
+                    "config": {"epistemicGating": True, "horizonPacing": True},
+                    "ledger": {"unitIndex": 4, "totalUnits": 4},
+                    "constraints": [{"id": "c1", "kind": "entity_override", "status": "ACTIVE"}],
+                },
+                "asr_finals": [{"text": "Wait a second...", "overlap": True}],
+                "turns_output": {
+                    "turn1_heard_text": "Once upon a time...",
+                    "turn1_generated_text": "Once upon a time... unit1 tail",
+                    "turn1_canceled_tts_audio_ms": 4000,
+                    "turn1_canceled_llm_chars": 80,
+                    "turn2_answer": "They sold it because they did not know it was a lucky charm.",
+                    "turn3_answer": "A wooden chest is used for storing things. Got it, Milo it is!",
+                    "turn4_answer": "Milo carried the cat across the broad river, the mouse fetched the charm, and the cat raced over the roof.",
+                },
+                "latency_breakdowns": [
+                    {
+                        "turn_index": 2,
+                        "status": "ok",
+                        "e2e_first_audio_ms": 1650,
+                        "breakdown": {
+                            "segments_ms": {"asr": 140, "llm": 530, "tts": 900, "buffer": 80},
+                            "ttfa_ms": 1650,
+                        },
+                    }
+                ],
+            },
         ],
     }
 
@@ -302,6 +374,9 @@ def run_self_test() -> None:
     assert summary["barge_naive"]["m4_auto_pass"] == "0/1", "Expected rename failure (Bram) in mock B0"
     assert summary["barge_only"]["m2_regex_clean"] == "1/1", "Expected clean M2 in mock B1"
     assert summary["barge_only"]["m4_auto_pass"] == "1/1", "Expected rename pass (Milo) in mock B1"
+    assert summary["c_full"]["t1_tts_utilization_mean_pct"] == 79.0, "Expected T1 TTS util 79.0% in mock c_full"
+    assert summary["c_full"]["m2_regex_clean"] == "1/1", "Expected clean M2 in mock c_full"
+    assert summary["c_full"]["m4_auto_pass"] == "1/1", "Expected rename pass in mock c_full"
     print("OK: inspect_pilot.py self-test PASSED.")
     print(json.dumps(summary, indent=2))
 

@@ -8,10 +8,15 @@ export function latencyBreakdown(t0,t1,t2,t3,t4){
 }
 
 export class CallSession{
- constructor({audio,getHistory,newRun,onMessage,onRun,onEvent=()=>{},onState=()=>{},onActive=()=>{},onTranscript=()=>{},onMeter=()=>{},onError=()=>{},microphoneFactory=()=>new ContinuousMicrophone(),Socket=globalThis.WebSocket,clock=()=>performance.now(),socketURL=()=>location.href.replace(/^http/,'ws').replace(/\/[^/]*$/,'/api/call/asr'),interactionMode='barge_only'}){
+ constructor({audio,getHistory,newRun,onMessage,onRun,onEvent=()=>{},onState=()=>{},onActive=()=>{},onTranscript=()=>{},onMeter=()=>{},onError=()=>{},microphoneFactory=()=>new ContinuousMicrophone(),Socket=globalThis.WebSocket,clock=()=>performance.now(),socketURL=()=>location.href.replace(/^http/,'ws').replace(/\/[^/]*$/,'/api/call/asr'),interactionMode='barge_only',memoryController=null}){
   if(!['turn_taking','barge_only','barge_memory'].includes(interactionMode))throw Error('未知交互策略');
-  Object.assign(this,{audio,getHistory,newRun,onMessage,onRun,onEvent,onState,onActive,onTranscript,onMeter,onError,microphoneFactory,Socket,clock,socketURL,interactionMode});
+  Object.assign(this,{audio,getHistory,newRun,onMessage,onRun,onEvent,onState,onActive,onTranscript,onMeter,onError,microphoneFactory,Socket,clock,socketURL,interactionMode,memoryController});
   this.active=false;this.epoch=0;this.items=new Map();this.queue=[];this.response=null;
+ }
+ cumulativeHeardText(){
+  const cur=this.audio.heardText?.()||'';
+  const prev=this.response?.completedText||'';
+  return [prev,cur].filter(Boolean).join('\n\n');
  }
  log(type,extra={}){this.onEvent({type,at_ms:this.clock(),call_id:this.callId,...extra});}
  async start(options={}){
@@ -103,19 +108,31 @@ export class CallSession{
  maybeInterrupt(item){
   if(this.interactionMode==='turn_taking')return;
   if(!this.response||item.interrupted)return;
-  const decision=interruptionDecision({audible:this.audio.isAudible(),serverSpeech:item.confirmed,voicedMs:item.voiced_ms,text:item.text,interruptMs:this.options.interrupt_ms,language:this.language});
+  const betweenPacedWindows=Boolean(this.memoryController)&&this.response.hasSpoken&&(this.response.windowIndex||0)>0;
+  const decision=interruptionDecision({audible:this.audio.isAudible()||betweenPacedWindows,serverSpeech:item.confirmed,voicedMs:item.voiced_ms,text:item.text,interruptMs:this.options.interrupt_ms,language:this.language});
   if(!decision.interrupt)return;
   item.interrupted=true;item.overlap=true;
   this.cancelReply(decision.intent==='stop'?'voice_stop':'barge_in',item);
  }
  cancelReply(reason,item=null){
   const response=this.response;if(!response||response.cancelReason)return;
-  response.cancelReason=reason;response.heardText=this.audio.heardText();response.playedSamples=this.audio.playedSamples();
+  response.cancelReason=reason;
+  const winHeard=this.audio.heardText();
+  const winPlayedMs=this.audio.playedAudioMs?.()??0;
+  const winSynthMs=this.audio.synthesizedAudioMs?.()??0;
+  response.heardText=[response.completedText,winHeard].filter(Boolean).join('\n\n');
+  response.playedSamples=this.audio.playedSamples();
   const discardedMs=this.audio.discardedAudioMs?.()??null;
   const unplayedText=response.text.startsWith(response.heardText)?response.text.slice(response.heardText.length):response.text;
   response.run.canceled_llm_tokens=response.playedSamples===0&&Number.isInteger(response.run.llm_usage?.completion_tokens)?response.run.llm_usage.completion_tokens:null;
   response.run.canceled_llm_chars=unplayedText.length;
   response.run.canceled_tts_audio_ms=discardedMs;
+  response.run.played_audio_ms=Math.round((response.completedPlayedMs||0)+winPlayedMs);
+  response.run.synthesized_audio_ms=Math.round((response.completedSynthMs||0)+winSynthMs);
+  if(this.memoryController&&(reason==='barge_in'||reason==='voice_stop')){
+   const memRes=this.memoryController.onInterrupted({heardText:winHeard,generatedText:response.windowText??response.text,playedMs:winPlayedMs,totalSynthMs:winSynthMs,reason});
+   this.log('memory_interrupted',{state:memRes.state,bookmark:memRes.bookmark});
+  }
   if(reason==='barge_in'&&this.interactionMode==='barge_memory'){
    const prompt=response.run.prompt,questionEnd=prompt.search(/[？?]/),goal=(questionEnd<0?prompt:prompt.slice(0,questionEnd+1)).slice(-180).trim();
    this.pendingIntent={question:goal,heard_checkpoint:response.heardText.slice(-180),turns_left:2};
@@ -143,25 +160,83 @@ export class CallSession{
   const history=this.getHistory(),prior=history.length,run=response.run,text=run.transcript;history.push({role:'user',content:text});run.prompt=text;run.context_message_count=Math.min(history.length,20);
   this.onMessage('user',text);const pending=this.onMessage('assistant',this.language==='en'?'Preparing a reply…':'正在整理回答…');this.onState('通话中 · AI正在思考');
   try{
-   const memory=this.interactionMode==='barge_memory'?this.pendingIntent:null;
-   const memoryPrompt=this.language==='en'?`The previous explanation was interrupted. Original question: ${memory?.question}. Confirmed spoken text: ${memory?.heard_checkpoint||'No complete sentence yet'}. Answer the user's latest question first. Do not treat unplayed drafts as heard.`:`上轮讲解被插话中止。待完成的原问题：${memory?.question}。已确认播出的讲解：${memory?.heard_checkpoint||'暂无完整句子'}。这条记录仅用于找回讲解目标；先回答学生最新的问题，后续续讲不要把未播放的草稿当成已讲内容。`;
-   const modelMessages=memory?[...history.slice(0,-1),{role:'system',content:memoryPrompt},history.at(-1)]:[...history];
-   run.pending_intent_used=!!memory;
-   const metrics=await this.audio.stream(modelMessages,this.options.rate||.9,event=>{
-    if(response.cancelReason||response.epoch!==this.epoch)return;
-    if(event.type==='text'){response.text+=event.text;pending.textContent=response.text;run.first_text_ms??=this.clock()-run.started;}
-    else if(event.type==='tts_input_started')response.latencyPoints.T2??=this.clock();
-    else if(event.type==='first_pcm_received')response.latencyPoints.T3??=this.clock();
-    else if(event.type==='llm_done'){run.llm_ms=event.llm_ms;run.llm_first_token_ms=event.llm_first_token_ms;run.llm_usage=event.llm_usage;}
-   },m=>{if(response.cancelReason)return;const t4=this.clock()+m.scheduled_delay_ms;run.e2e_first_audio_ms=t4-run.started;run.playback_latency_definition=run.latency_anchor+'-to-scheduled-WebAudio-start';const points=response.latencyPoints;points.T4=t4;run.latency_timestamps_ms={...points};const breakdown=latencyBreakdown(points.T0,points.T1,points.T2,points.T3,t4);if(breakdown){run.latency_breakdown=breakdown;run.latency_breakdown_clock='client-performance-now';}else run.latency_breakdown_status='missing_or_nonmonotonic_boundary';this.onState('通话中 · AI正在说话');},{language:this.language,canStartPlayback:()=>!this.serverSpeaking&&!(this.vad.active&&this.vad.segment_start>response.createdAt&&this.clock()-this.vad.segment_start<800)});
-   if(response.cancelReason)throw new DOMException('已取消','AbortError');
-   if(metrics.answer!==response.text)throw Error('流式文字不完整');const {type,...fields}=metrics;Object.assign(run,fields);history.push({role:'assistant',content:response.text});run.status='ok';
+   if(this.memoryController){
+    const plan=this.memoryController.onUserUtterance(text);
+    this.log('memory_turn_plan',{state:plan.state,action:plan.action,constraints_added:plan.constraintsAdded.length,ledger:plan.meta});
+    run.memory_plan={state:plan.state,action:plan.action,constraints_added:plan.constraintsAdded};
+    run.paced_windows=[];
+    response.completedText='';response.completedPlayedMs=0;response.completedSynthMs=0;response.windowIndex=0;response.windowText='';
+    let currentMessages=plan.messages,winIdx=0,lastMetrics=null;
+    const totalUsage={prompt_tokens:0,completion_tokens:0,total_tokens:0};let hasUsage=false;
+    while(currentMessages){
+     response.windowIndex=winIdx;response.windowText='';
+     let winUsage=null;
+     const metrics=await this.audio.stream(currentMessages,this.options.rate||.9,event=>{
+      if(response.cancelReason||response.epoch!==this.epoch)return;
+      if(event.type==='text'){
+       response.windowText+=event.text;
+       response.text=[response.completedText,response.windowText].filter(Boolean).join('\n\n');
+       pending.textContent=response.text;
+       if(winIdx===0)run.first_text_ms??=this.clock()-run.started;
+      }else if(event.type==='tts_input_started'){if(winIdx===0)response.latencyPoints.T2??=this.clock();}
+      else if(event.type==='first_pcm_received'){if(winIdx===0)response.latencyPoints.T3??=this.clock();}
+      else if(event.type==='llm_done'){
+       winUsage=event.llm_usage||null;
+       if(winIdx===0){run.llm_ms=event.llm_ms;run.llm_first_token_ms=event.llm_first_token_ms;run.llm_usage=event.llm_usage;}
+      }
+     },m=>{
+      if(response.cancelReason)return;
+      if(winIdx===0){
+       const t4=this.clock()+m.scheduled_delay_ms;run.e2e_first_audio_ms=t4-run.started;run.playback_latency_definition=run.latency_anchor+'-to-scheduled-WebAudio-start';const points=response.latencyPoints;points.T4=t4;run.latency_timestamps_ms={...points};const breakdown=latencyBreakdown(points.T0,points.T1,points.T2,points.T3,t4);if(breakdown){run.latency_breakdown=breakdown;run.latency_breakdown_clock='client-performance-now';}else run.latency_breakdown_status='missing_or_nonmonotonic_boundary';
+      }
+      this.onState('通话中 · AI正在说话');
+     },{language:this.language,canStartPlayback:()=>!this.serverSpeaking&&!(this.vad.active&&this.vad.segment_start>response.createdAt&&this.clock()-this.vad.segment_start<800)});
+     if(response.cancelReason)throw new DOMException('已取消','AbortError');
+     if(metrics.answer!==response.windowText)throw Error('流式文字不完整');
+     lastMetrics=metrics;
+     const winPlayedMs=this.audio.playedAudioMs?.()??0,winSynthMs=this.audio.synthesizedAudioMs?.()??0;
+     response.completedPlayedMs+=winPlayedMs;response.completedSynthMs+=winSynthMs;
+     response.completedText=[response.completedText,response.windowText].filter(Boolean).join('\n\n');
+     response.text=response.completedText;
+     if(winUsage){hasUsage=true;totalUsage.prompt_tokens+=winUsage.prompt_tokens||0;totalUsage.completion_tokens+=winUsage.completion_tokens||0;totalUsage.total_tokens+=winUsage.total_tokens||0;}
+     run.paced_windows.push({index:winIdx,chars:response.windowText.length,played_audio_ms:Math.round(winPlayedMs),synthesized_audio_ms:Math.round(winSynthMs),llm_usage:winUsage});
+     const next=this.memoryController.onAssistantCompleted(response.windowText);
+     if(next.continueWindow&&next.messages&&!response.cancelReason&&this.active&&response.epoch===this.epoch){
+      currentMessages=next.messages;winIdx++;
+     }else currentMessages=null;
+    }
+    if(lastMetrics){const {type,...fields}=lastMetrics;Object.assign(run,fields);}
+    run.answer=response.text;
+    if(hasUsage)run.llm_usage=totalUsage;
+    run.played_audio_ms=Math.round(response.completedPlayedMs);
+    run.synthesized_audio_ms=Math.round(response.completedSynthMs);
+    run.memory_snapshot=this.memoryController.snapshot();
+    history.push({role:'assistant',content:response.text});run.status='ok';
+   }else{
+    const memory=this.interactionMode==='barge_memory'?this.pendingIntent:null;
+    const memoryPrompt=this.language==='en'?`The previous explanation was interrupted. Original question: ${memory?.question}. Confirmed spoken text: ${memory?.heard_checkpoint||'No complete sentence yet'}. Answer the user's latest question first. Do not treat unplayed drafts as heard.`:`上轮讲解被插话中止。待完成的原问题：${memory?.question}。已确认播出的讲解：${memory?.heard_checkpoint||'暂无完整句子'}。这条记录仅用于找回讲解目标；先回答学生最新的问题，后续续讲不要把未播放的草稿当成已讲内容。`;
+    const modelMessages=memory?[...history.slice(0,-1),{role:'system',content:memoryPrompt},history.at(-1)]:[...history];
+    run.pending_intent_used=!!memory;
+    const metrics=await this.audio.stream(modelMessages,this.options.rate||.9,event=>{
+     if(response.cancelReason||response.epoch!==this.epoch)return;
+     if(event.type==='text'){response.text+=event.text;pending.textContent=response.text;run.first_text_ms??=this.clock()-run.started;}
+     else if(event.type==='tts_input_started')response.latencyPoints.T2??=this.clock();
+     else if(event.type==='first_pcm_received')response.latencyPoints.T3??=this.clock();
+     else if(event.type==='llm_done'){run.llm_ms=event.llm_ms;run.llm_first_token_ms=event.llm_first_token_ms;run.llm_usage=event.llm_usage;}
+    },m=>{if(response.cancelReason)return;const t4=this.clock()+m.scheduled_delay_ms;run.e2e_first_audio_ms=t4-run.started;run.playback_latency_definition=run.latency_anchor+'-to-scheduled-WebAudio-start';const points=response.latencyPoints;points.T4=t4;run.latency_timestamps_ms={...points};const breakdown=latencyBreakdown(points.T0,points.T1,points.T2,points.T3,t4);if(breakdown){run.latency_breakdown=breakdown;run.latency_breakdown_clock='client-performance-now';}else run.latency_breakdown_status='missing_or_nonmonotonic_boundary';this.onState('通话中 · AI正在说话');},{language:this.language,canStartPlayback:()=>!this.serverSpeaking&&!(this.vad.active&&this.vad.segment_start>response.createdAt&&this.clock()-this.vad.segment_start<800)});
+    if(response.cancelReason)throw new DOMException('已取消','AbortError');
+    if(metrics.answer!==response.text)throw Error('流式文字不完整');const {type,...fields}=metrics;Object.assign(run,fields);
+    run.played_audio_ms=Math.round(this.audio.playedAudioMs?.()??0);
+    run.synthesized_audio_ms=Math.round(this.audio.synthesizedAudioMs?.()??0);
+    history.push({role:'assistant',content:response.text});run.status='ok';
     if(memory&&this.pendingIntent===memory){memory.turns_left--;if(memory.turns_left<=0||(this.language==='en'?/\b(?:continue|go on|earlier|previous step|pick up)\b/i:/继续|接着|刚才|从.*步/).test(text))this.pendingIntent=null;}
+   }
   }catch(e){
    if(response.cancelReason==='continued_input'){
     history.splice(prior);run.status='cancelled';run.cancellation_reason='continued_input';run.partial_answer=response.text;pending.textContent=this.language==='en'?'I’m listening; please continue.':'你继续说，我在听。';
    }else if(response.cancelReason){
     run.status='cancelled';run.partial_answer=response.text;run.heard_text=response.heardText||'';
+    if(this.memoryController)run.memory_snapshot=this.memoryController.snapshot();
     const heard=response.heardText||'';history.push({role:'assistant',content:heard?heard+'\n'+(this.language==='en'?'[Speech was interrupted here. Later text was not confirmed as played.]':'[语音回答在此处被打断，后续内容未确认播放。]'):(this.language==='en'?'[Speech was stopped before a full sentence played.]':'[语音回答已被停止，无可确认完整播放的句子。]')});
     pending.textContent=(heard||(this.language==='en'?'This reply was stopped.':'本轮声音回复已停止。'))+'\n'+(this.language==='en'?'(Unplayed text is excluded from context.)':'（已停止，未播完内容不计入上下文）');
    }else{history.splice(prior);run.status=e.status==='timeout'||/超时/.test(e.message)?'timeout':'error';run.error=e.message;run.error_stage=e.stage||'response';pending.textContent=this.language==='en'?'The reply was not completed.':'这次回答未完成。';this.onError(e);}

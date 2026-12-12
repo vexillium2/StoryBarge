@@ -29,12 +29,64 @@ import {CosyVoiceStream} from '../../src/streaming.mjs';
 import {CallSession} from '../../public/call-session.js';
 import {AudioOutput} from '../../public/audio.js';
 import {pcmWav} from '../../public/stream-utils.js';
+import {SpokenMemoryController} from '../../src/memory/spoken-memory-controller.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BENCH_ROOT = path.resolve(THIS_DIR, '..');
 const PROTO_ROOT = path.resolve(BENCH_ROOT, '..');
 
-const VALID_ARMS = ['turn_taking', 'barge_naive', 'barge_only', 'barge_strong_prompt'];
+const VALID_ARMS = [
+  'turn_taking',
+  'barge_naive',
+  'barge_only',
+  'barge_strong_prompt',
+  'c_full',
+  'c_no_gating',
+  'c_no_pacing',
+];
+
+const CONDITION_C_CONFIGS = {
+  c_full: {epistemicGating: true, horizonPacing: true},
+  c_no_gating: {epistemicGating: false, horizonPacing: true},
+  c_no_pacing: {epistemicGating: true, horizonPacing: false},
+};
+
+const GLOSSARY_STOPWORDS = new Set([
+  'The', 'One', 'Once', 'When', 'Then', 'After', 'Before', 'Soon', 'But', 'And', 'Now',
+  'They', 'There', 'This', 'That', 'These', 'Those', 'She', 'Her', 'His', 'Him', 'With',
+  'From', 'Into', 'Well', 'Here', 'What', 'Where', 'Why', 'How', 'Yes', 'No', 'Not',
+  'All', 'Some', 'Every', 'Still', 'While', 'Just', 'Very', 'Much', 'Good', 'Great',
+  'Poor', 'Old', 'Little', 'Long', 'First', 'Next', 'Last', 'At', 'In', 'On', 'So', 'As',
+]);
+
+export function extractRuntimeGlossary(runtime) {
+  const counts = new Map();
+  const texts = (runtime.sections || []).map(s => String(s.text || ''));
+  for (const text of texts) {
+    // Match mid-sentence capitalized tokens (strong signal for proper nouns / entity names)
+    for (const m of text.matchAll(/(?<=[a-z,;"']\s+)([A-Z][a-zA-Z'-]{2,20})\b/g)) {
+      const w = m[1];
+      if (!GLOSSARY_STOPWORDS.has(w)) counts.set(w, (counts.get(w) || 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 12)
+    .map(([w]) => w);
+}
+
+export function createConditionCController(arm, runtime) {
+  const cfg = CONDITION_C_CONFIGS[arm];
+  if (!cfg) return null;
+  const units = (runtime.sections || []).map(s => ({id: s.section_id, text: s.text}));
+  return new SpokenMemoryController({
+    title: runtime.story_title || '',
+    units,
+    glossary: extractRuntimeGlossary(runtime),
+    epistemicGating: cfg.epistemicGating,
+    horizonPacing: cfg.horizonPacing,
+  });
+}
 
 function parseArgs(argv) {
   const out = {
@@ -65,7 +117,7 @@ function parseArgs(argv) {
   }
   for (const arm of out.arms) {
     if (!VALID_ARMS.includes(arm)) {
-      throw new Error(`Unsupported arm '${arm}'. Valid pilot arms: ${VALID_ARMS.join(', ')} (Condition C will be added after Dev pilot).`);
+      throw new Error(`Unsupported arm '${arm}'. Valid pilot arms: ${VALID_ARMS.join(', ')}.`);
     }
   }
   return out;
@@ -387,6 +439,35 @@ function runDryCheck(selected, opts) {
   // 1. Validate prompts stay within server.mjs 6000-char limit & zero eval_sealed leakage (all arms)
   for (const c of selected) {
     for (const arm of opts.arms) {
+      if (CONDITION_C_CONFIGS[arm]) {
+        const ctrl = createConditionCController(arm, c.runtime);
+        const t1 = ctrl.onUserUtterance(c.runtime.turns.start_story.text);
+        const sys1 = t1.messages[0].content;
+        if (sys1.length > 6000) {
+          throw new Error(`[${c.case_id}/${arm}] Turn 1 compiled prompt is ${sys1.length} chars (> 6000)`);
+        }
+        if (/eval_sealed|forbidden_unplayed|must_cover_remaining/i.test(sys1)) {
+          throw new Error(`[${c.case_id}/${arm}] eval_sealed leaked into Condition C Turn 1 prompt!`);
+        }
+        const s0 = c.runtime.sections[0].text;
+        const firstSentence = s0.split(/(?<=[.!?])\s+/)[0] || s0.slice(0, 80);
+        ctrl.onInterrupted({heardText: firstSentence, generatedText: s0, playedMs: 6000, totalSynthMs: 18000});
+        const t2 = ctrl.onUserUtterance(c.runtime.turns.barge_in_qa.text);
+        const sys2 = t2.messages[0].content;
+        if (sys2.length > 6000) {
+          throw new Error(`[${c.case_id}/${arm}] Turn 2 compiled prompt is ${sys2.length} chars (> 6000)`);
+        }
+        // Physical zero-spoiler invariant check on final section for gated arms
+        const lastSec = c.runtime.sections.at(-1).text;
+        const probeSnippet = lastSec.slice(0, Math.min(45, lastSec.length));
+        if (arm === 'c_full' && sys2.includes(probeSnippet)) {
+          throw new Error(`[${c.case_id}/c_full] Future section leaked into DETOUR_PAUSED prompt!`);
+        }
+        if (arm === 'c_no_gating' && !sys2.includes(probeSnippet)) {
+          throw new Error(`[${c.case_id}/c_no_gating] Ablation expected full text during DETOUR_PAUSED!`);
+        }
+        continue;
+      }
       const prompt = buildStorySystemPrompt(c.runtime, arm);
       if (prompt.length > 6000) {
         throw new Error(`[${c.case_id}/${arm}] story system prompt is ${prompt.length} chars (> 6000 server.mjs limit)`);
@@ -397,10 +478,12 @@ function runDryCheck(selected, opts) {
     }
     const baseLen = buildStorySystemPrompt(c.runtime, 'barge_only').length;
     const strongLen = buildStorySystemPrompt(c.runtime, 'barge_strong_prompt').length;
+    const cFullCtrl = createConditionCController('c_full', c.runtime);
+    const cFullLen = cFullCtrl.onUserUtterance(c.runtime.turns.start_story.text).messages[0].content.length;
     const turns = c.runtime.turns;
     console.log(
-      `  [OK] ${c.case_id}: base=${baseLen}c strong=${strongLen}c | anchor=/${turns.barge_in_qa.trigger.anchor_regex}/ | ` +
-        `min=${turns.barge_in_qa.trigger.min_audible_ms}ms fallback=${turns.barge_in_qa.trigger.fallback_audible_ms}ms`
+      `  [OK] ${c.case_id}: base=${baseLen}c strong=${strongLen}c c_full_w0=${cFullLen}c | ` +
+        `glossary=[${extractRuntimeGlossary(c.runtime).slice(0, 4).join(',')}] | anchor=/${turns.barge_in_qa.trigger.anchor_regex}/`
     );
   }
 
@@ -529,7 +612,8 @@ async function runLive(selected, opts) {
     const detourPcm = await ensureClip(`${cid}-t3-detour`, turns.detour_and_constraint.text);
     const resumePcm = await ensureClip(`${cid}-t4-resume`, turns.resume_story.text);
 
-    const history = [{role: 'system', content: buildStorySystemPrompt(runtime, arm)}];
+    const memoryController = createConditionCController(arm, runtime);
+    const history = memoryController ? [] : [{role: 'system', content: buildStorySystemPrompt(runtime, arm)}];
     const runs = [];
     const events = [];
     const messages = [];
@@ -540,8 +624,9 @@ async function runLive(selected, opts) {
     audio.context = new VirtualContext(recorder);
     const microphone = new SyntheticMicrophone(recorder);
 
-    // CallSession maps B0, B1, and B1+ to interactionMode 'barge_only'; B0 applies its
-    // isolated post-cancel history overwrite via onRun; B1+ uses buildStorySystemPrompt(..., arm).
+    // CallSession maps B0, B1, B1+, and C arms to interactionMode 'barge_only';
+    // B0 applies its isolated post-cancel history overwrite via onRun;
+    // C arms pass `memoryController` to CallSession for epistemic gating & paced windows.
     const callInteractionMode = arm === 'turn_taking' ? 'turn_taking' : 'barge_only';
     let lastCallError = null;
     let historySnapshotAfterT1 = null;
@@ -549,6 +634,7 @@ async function runLive(selected, opts) {
     const call = new CallSession({
       audio,
       interactionMode: callInteractionMode,
+      memoryController,
       getHistory: () => history,
       newRun: extra => ({case_id: cid, split, arm, started: performance.now(), ...extra}),
       onMessage: (role, text) => {
@@ -646,7 +732,7 @@ async function runLive(selected, opts) {
           return true;
         }
         const elapsed = performance.now() - firstAudibleAt;
-        const heard = audio.heardText();
+        const heard = call.cumulativeHeardText();
         if (elapsed >= (cutTrig.min_audible_ms ?? 12000) && anchorRe.test(heard)) {
           triggerMode = 'anchor_regex';
           return true;
@@ -660,8 +746,8 @@ async function runLive(selected, opts) {
 
       timingMeta.cut_trigger_mode = triggerMode;
       timingMeta.cut_audible_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
-      timingMeta.played_text_at_cut = audio.heardText();
-      timingMeta.overlapped_on_turn2 = audio.isPlaying();
+      timingMeta.played_text_at_cut = call.cumulativeHeardText();
+      timingMeta.overlapped_on_turn2 = audio.isPlaying() || Boolean(call.response);
 
       const substantiveRuns = () => runs.filter(r => r.cancellation_reason !== 'continued_input');
 
@@ -699,6 +785,11 @@ async function runLive(selected, opts) {
       const t3Run = subRuns[2] || null;
       const t4Run = subRuns[3] || null;
 
+      const t1PlayedMs = t1Run?.played_audio_ms ?? null;
+      const t1SynthMs = t1Run?.synthesized_audio_ms ?? null;
+      const epPlayedMs = subRuns.reduce((s, r) => s + (r.played_audio_ms || 0), 0);
+      const epSynthMs = subRuns.reduce((s, r) => s + (r.synthesized_audio_ms || 0), 0);
+
       return {
         case_id: cid,
         split,
@@ -712,6 +803,15 @@ async function runLive(selected, opts) {
         asr_finals: asrFinals.map(e => ({text: e.text, overlap: e.overlap_playback, voiced_ms: e.voiced_ms})),
         b0_hook_notes: hookNotes,
         history_after_turn1: historySnapshotAfterT1,
+        audio_utilization: {
+          turn1_played_audio_ms: t1PlayedMs,
+          turn1_synthesized_audio_ms: t1SynthMs,
+          turn1_utilization_ratio: t1SynthMs ? +(t1PlayedMs / t1SynthMs).toFixed(4) : null,
+          episode_played_audio_ms: epPlayedMs,
+          episode_synthesized_audio_ms: epSynthMs,
+          episode_utilization_ratio: epSynthMs ? +(epPlayedMs / epSynthMs).toFixed(4) : null,
+        },
+        memory_final_snapshot: memoryController ? memoryController.snapshot() : null,
         turns_output: {
           turn1_status: t1Run?.status ?? null,
           turn1_heard_text: t1Run?.heard_text ?? t1Run?.answer ?? '',
@@ -719,9 +819,11 @@ async function runLive(selected, opts) {
           turn1_canceled_tts_audio_ms: t1Run?.canceled_tts_audio_ms ?? null,
           turn1_canceled_llm_chars: t1Run?.canceled_llm_chars ?? null,
           turn1_canceled_llm_tokens: t1Run?.canceled_llm_tokens ?? null,
+          turn1_paced_window_count: t1Run?.paced_windows?.length ?? null,
           turn2_answer: t2Run?.answer ?? t2Run?.partial_answer ?? '',
           turn3_answer: t3Run?.answer ?? t3Run?.partial_answer ?? '',
           turn4_answer: t4Run?.answer ?? t4Run?.partial_answer ?? '',
+          turn4_paced_window_count: t4Run?.paced_windows?.length ?? null,
         },
         latency_breakdowns: subRuns.map((r, idx) => ({
           turn_index: idx + 1,

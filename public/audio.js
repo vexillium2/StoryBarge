@@ -7,6 +7,8 @@ export class AudioOutput {
  isAudible(){return this.isPlaying()&&this.level()>.01;}
  playedSamples(){if(this.playbackStopped)return this.stoppedSamples;const now=this.context?.currentTime||0;let n=0;for(const s of this.ledger){if(now>=s.end)n=s.offset+s.length;else if(now>=s.start){n=s.offset+Math.min(s.length,Math.floor((now-s.start)*s.rate));break;}else break;}return n;}
  heardText(){const played=this.playedSamples();return [...this.sentences.values()].filter(s=>s.end_sample!=null&&s.end_sample<=played).sort((a,b)=>a.index-b.index).map(s=>s.text).join('');}
+ playedAudioMs(){const last=this.ledger.at(-1);return last?(this.playedSamples()/last.rate)*1000:0;}
+ synthesizedAudioMs(){const last=this.ledger.at(-1);return last?((last.offset+last.length)/last.rate)*1000:0;}
  discardedAudioMs(){const last=this.ledger.at(-1);return last?Math.max(0,(last.offset+last.length-this.playedSamples())/last.rate*1000):0;}
  resetLedger(){this.ledger=[];this.sentences=new Map();this.playbackStopped=false;this.stoppedSamples=0;}
  stop(){this.stoppedSamples=this.playedSamples();this.playbackStopped=true;this.generation++;this.request?.abort();this.request=null;this.cancelPlayback?.();this.cancelPlayback=null;try{this.source?.stop();}catch{}for(const source of this.sources){try{source.stop();}catch{}}this.sources.clear();this.source=null;this.analyser=null;}
