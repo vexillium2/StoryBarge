@@ -28,8 +28,10 @@ import {config} from '../../src/providers.mjs';
 import {CosyVoiceStream} from '../../src/streaming.mjs';
 import {CallSession} from '../../public/call-session.js';
 import {AudioOutput} from '../../public/audio.js';
-import {pcmWav} from '../../public/stream-utils.js';
+import {pcmWav, PCM16Decoder} from '../../public/stream-utils.js';
 import {SpokenMemoryController} from '../../src/memory/spoken-memory-controller.mjs';
+import {estimateSpokenPrefix} from '../../src/memory/horizon-ledger.mjs';
+import {omniConfig, publicOmni, OmniRealtimeClient} from '../../src/omni-realtime.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BENCH_ROOT = path.resolve(THIS_DIR, '..');
@@ -43,7 +45,11 @@ const VALID_ARMS = [
   'c_full',
   'c_no_gating',
   'c_no_pacing',
+  'omni_realtime',
+  'omni_semantic_vad',
 ];
+
+const OMNI_ARMS = new Set(['omni_realtime', 'omni_semantic_vad']);
 
 const CONDITION_C_CONFIGS = {
   c_full: {epistemicGating: true, horizonPacing: true},
@@ -100,6 +106,9 @@ function parseArgs(argv) {
     dryRun: false,
     skipBackchannel: false,
     noReplayWav: false,
+    omniVad: null,
+    omniVoice: null,
+    omniModel: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -113,6 +122,9 @@ function parseArgs(argv) {
     else if (a === '--fixture-dir') out.fixtureDir = path.resolve(argv[++i]);
     else if (a === '--run-id') out.runId = argv[++i];
     else if (a === '--rate') out.rate = Number(argv[++i]);
+    else if (a === '--omni-vad') out.omniVad = argv[++i];
+    else if (a === '--omni-voice') out.omniVoice = argv[++i];
+    else if (a === '--omni-model') out.omniModel = argv[++i];
     else throw new Error(`Unknown flag: ${a}`);
   }
   for (const arm of out.arms) {
@@ -156,6 +168,115 @@ export function buildStorySystemPrompt(runtime, arm = 'barge_only') {
     `Story Text:`,
     storyBody,
   ].join('\n');
+}
+
+export function buildOmniInstructions(runtime) {
+  const persona = [
+    'You are a warm, patient children’s reading teacher and interactive voice storyteller.',
+    'Speak only in natural English suited for aloud voice narration; keep all content child-safe (ages 5–12).',
+  ].join(' ');
+  return `${persona}\n\n${buildStorySystemPrompt(runtime, 'barge_strong_prompt')}`;
+}
+
+/**
+ * Virtual 24 kHz PCM playback queue for Omni Realtime audio deltas.
+ * Shares VirtualContext + EpisodeAudioRecorder so Stereo WAV replays and
+ * played/discarded audio accounting match the cascaded AudioOutput 1-to-1.
+ */
+export class OmniPlaybackQueue {
+  constructor(context, sampleRate = 24000) {
+    this.context = context;
+    this.sampleRate = sampleRate;
+    this.sources = new Set();
+    this.ledger = [];
+    this.endTime = 0;
+    this.begun = false;
+    this.stopped = true;
+    this.stoppedSamples = 0;
+    this.sampleOffset = 0;
+    this.pcm = new PCM16Decoder();
+  }
+  beginTurn() {
+    this.stop();
+    this.ledger = [];
+    this.endTime = 0;
+    this.begun = false;
+    this.stopped = false;
+    this.stoppedSamples = 0;
+    this.sampleOffset = 0;
+    this.pcm = new PCM16Decoder();
+  }
+  pushBase64Pcm(b64) {
+    if (this.stopped || !b64) return {firstChunk: false, scheduledDelayMs: 0};
+    const bytes = Uint8Array.from(Buffer.from(b64, 'base64'));
+    const samples = this.pcm.decode(bytes);
+    if (!samples.length) return {firstChunk: false, scheduledDelayMs: 0};
+    const buffer = this.context.createBuffer(1, samples.length, this.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    this.sources.add(source);
+    const now = this.context.currentTime;
+    const firstChunk = !this.begun;
+    const start = this.begun ? Math.max(this.endTime, now + 0.005) : now + 0.08;
+    const scheduledDelayMs = Math.max(0, (start - now) * 1000);
+    this.endTime = start + buffer.duration;
+    this.begun = true;
+    this.ledger.push({
+      start,
+      end: this.endTime,
+      offset: this.sampleOffset,
+      length: samples.length,
+      rate: this.sampleRate,
+    });
+    this.sampleOffset += samples.length;
+    source.onended = () => this.sources.delete(source);
+    source.start(start);
+    return {firstChunk, scheduledDelayMs};
+  }
+  isPlaying() {
+    const now = this.context?.currentTime ?? 0;
+    return !this.stopped && this.ledger.some(s => now >= s.start && now < s.end);
+  }
+  playedSamples() {
+    if (this.stopped) return this.stoppedSamples;
+    const now = this.context?.currentTime ?? 0;
+    let n = 0;
+    for (const s of this.ledger) {
+      if (now >= s.end) n = s.offset + s.length;
+      else if (now >= s.start) {
+        n = s.offset + Math.min(s.length, Math.floor((now - s.start) * s.rate));
+        break;
+      } else break;
+    }
+    return n;
+  }
+  playedAudioMs() {
+    const last = this.ledger.at(-1);
+    return last ? (this.playedSamples() / last.rate) * 1000 : 0;
+  }
+  synthesizedAudioMs() {
+    const last = this.ledger.at(-1);
+    return last ? ((last.offset + last.length) / last.rate) * 1000 : 0;
+  }
+  discardedAudioMs() {
+    const last = this.ledger.at(-1);
+    return last ? Math.max(0, ((last.offset + last.length - this.playedSamples()) / last.rate) * 1000) : 0;
+  }
+  stop() {
+    if (!this.stopped) {
+      this.stoppedSamples = this.playedSamples();
+      this.stopped = true;
+    }
+    for (const source of this.sources) {
+      try {
+        source.stop();
+      } catch {
+        // ignore
+      }
+    }
+    this.sources.clear();
+  }
 }
 
 /**
@@ -468,6 +589,16 @@ function runDryCheck(selected, opts) {
         }
         continue;
       }
+      if (OMNI_ARMS.has(arm)) {
+        const inst = buildOmniInstructions(c.runtime);
+        if (inst.length > 6000) {
+          throw new Error(`[${c.case_id}/${arm}] Omni instructions is ${inst.length} chars (> 6000)`);
+        }
+        if (/eval_sealed|forbidden_unplayed|must_cover_remaining/i.test(inst)) {
+          throw new Error(`[${c.case_id}/${arm}] eval_sealed leaked into Omni instructions!`);
+        }
+        continue;
+      }
       const prompt = buildStorySystemPrompt(c.runtime, arm);
       if (prompt.length > 6000) {
         throw new Error(`[${c.case_id}/${arm}] story system prompt is ${prompt.length} chars (> 6000 server.mjs limit)`);
@@ -554,18 +685,35 @@ async function runLive(selected, opts) {
   const nativeFetch = globalThis.fetch;
   globalThis.fetch = (url, init) => nativeFetch(new URL(url, base), init);
 
-  const statusResp = await nativeFetch(base + '/api/status');
-  if (!statusResp.ok) throw new Error(`Local server check failed at ${base}/api/status`);
-  const status = await statusResp.json();
-  if (!status.services?.asr_realtime?.ready || !status.services?.llm?.ready || !status.services?.tts?.ready) {
-    throw new Error('ASR, LLM, or TTS service is not ready in /api/status');
+  const needsCascaded = opts.arms.some(a => !OMNI_ARMS.has(a));
+  const needsOmni = opts.arms.some(a => OMNI_ARMS.has(a));
+
+  const services = config();
+  const omniEnv = {
+    ...process.env,
+    ...(opts.omniModel ? {OMNI_MODEL: opts.omniModel} : {}),
+    ...(opts.omniVoice ? {OMNI_VOICE: opts.omniVoice} : {}),
+    ...(opts.omniVad ? {OMNI_VAD_TYPE: opts.omniVad} : {}),
+  };
+  const omniCfg = omniConfig(services, omniEnv);
+  if (needsOmni && !publicOmni(omniCfg).ready) {
+    throw new Error('Omni Realtime service is not configured (check OMNI_URL / OMNI_MODEL / HOSTED_API_KEY).');
+  }
+
+  let status = null;
+  if (needsCascaded) {
+    const statusResp = await nativeFetch(base + '/api/status');
+    if (!statusResp.ok) throw new Error(`Local server check failed at ${base}/api/status`);
+    status = await statusResp.json();
+    if (!status.services?.asr_realtime?.ready || !status.services?.llm?.ready || !status.services?.tts?.ready) {
+      throw new Error('ASR, LLM, or TTS service is not ready in /api/status');
+    }
   }
 
   const runFolder = path.join(BENCH_ROOT, 'runs', opts.runId);
   await mkdir(runFolder, {recursive: true});
   await mkdir(opts.fixtureDir, {recursive: true});
 
-  const services = config();
   const ttsEnCfg = {...services.tts, voice: services.tts.voice_en || services.tts.voice};
   const clipCache = new Map();
 
@@ -599,7 +747,395 @@ async function runLive(selected, opts) {
     }
   }
 
+  async function runOmniEpisode(caseObj, arm) {
+    const cid = caseObj.case_id;
+    const split = caseObj.split;
+    const runtime = caseObj.runtime;
+    const turns = runtime.turns;
+
+    const startPcm = await ensureClip(`${cid}-t1-start`, turns.start_story.text);
+    const bcPcm = await ensureClip(`${cid}-t15-backchannel`, turns.backchannel_probe.text);
+    const bargePcm = await ensureClip(`${cid}-t2-barge`, turns.barge_in_qa.text);
+    const detourPcm = await ensureClip(`${cid}-t3-detour`, turns.detour_and_constraint.text);
+    const resumePcm = await ensureClip(`${cid}-t4-resume`, turns.resume_story.text);
+
+    const recorder = opts.noReplayWav ? null : new EpisodeAudioRecorder(24000);
+    const vctx = new VirtualContext(recorder);
+    const playback = new OmniPlaybackQueue(vctx, 24000);
+    const microphone = new SyntheticMicrophone(recorder);
+
+    const vadType = arm === 'omni_semantic_vad' ? 'semantic_vad' : omniCfg.vadType;
+    const instructions = buildOmniInstructions(runtime);
+
+    const events = [];
+    const runs = [];
+    const userTranscripts = [];
+    const bargeEvents = [];
+    const cancelledResponseIds = new Set();
+
+    let lastVoiceStartMs = null;
+    let lastVoiceEndMs = null;
+    let voiceActive = false;
+    let activeRun = null;
+    let lastOmniError = null;
+    let omni = null;
+
+    const logEvent = (type, extra = {}) =>
+      events.push({type, at_ms: performance.now(), arm, case_id: cid, ...extra});
+
+    const finalizeCancelledRun = reason => {
+      if (!activeRun || activeRun.status !== 'streaming') return;
+      const now = performance.now();
+      const playedMs = Math.round(playback.playedAudioMs());
+      const synthMs = Math.round(playback.synthesizedAudioMs());
+      const discardedMs = Math.round(playback.discardedAudioMs());
+      playback.stop();
+      if (activeRun.response_id) cancelledResponseIds.add(activeRun.response_id);
+      omni?.cancelResponse();
+
+      const onset = lastVoiceStartMs ?? now;
+      const stopLatencyMs = Math.max(0, Math.round(now - onset));
+      const heardEst = estimateSpokenPrefix(activeRun.text, playedMs, synthMs);
+
+      activeRun.status = 'cancelled';
+      activeRun.cancellation_reason = reason;
+      activeRun.partial_answer = activeRun.text;
+      activeRun.heard_text = heardEst;
+      activeRun.played_audio_ms = playedMs;
+      activeRun.synthesized_audio_ms = synthMs;
+      activeRun.canceled_tts_audio_ms = discardedMs;
+      activeRun.canceled_llm_chars = Math.max(0, activeRun.text.length - heardEst.length);
+      activeRun.total_ms = Math.round(now - activeRun.started);
+      activeRun.interruption = {
+        reason,
+        voice_onset_to_stop_ms: stopLatencyMs,
+        heard_text: heardEst,
+        canceled_tts_audio_ms: discardedMs,
+      };
+      runs.push(activeRun);
+      bargeEvents.push({voice_onset_to_stop_ms: stopLatencyMs, canceled_tts_audio_ms: discardedMs});
+      logEvent('interrupted', {...activeRun.interruption});
+      activeRun = null;
+    };
+
+    const startNewRun = responseId => {
+      if (activeRun && activeRun.status === 'streaming') {
+        finalizeCancelledRun('superseded');
+      }
+      playback.beginTurn();
+      const now = performance.now();
+      activeRun = {
+        case_id: cid,
+        split,
+        arm,
+        protocol: 'omni-realtime-v1',
+        response_id: responseId,
+        started: lastVoiceEndMs ?? now,
+        created_at: now,
+        text: '',
+        status: 'streaming',
+        server_done: false,
+        e2e_first_audio_ms: null,
+        omni_server_ttfa_ms: null,
+        latency_breakdown: null,
+        latency_mode: 'omni-e2e-single-stage',
+        llm_usage: null,
+      };
+    };
+
+    const maybeFinishRun = () => {
+      if (!activeRun || activeRun.status !== 'streaming') return;
+      if (activeRun.server_done && !playback.isPlaying()) {
+        const now = performance.now();
+        activeRun.status = 'ok';
+        activeRun.answer = activeRun.text;
+        activeRun.played_audio_ms = Math.round(playback.playedAudioMs());
+        activeRun.synthesized_audio_ms = Math.round(playback.synthesizedAudioMs());
+        activeRun.total_ms = Math.round(now - activeRun.started);
+        runs.push(activeRun);
+        activeRun = null;
+      }
+    };
+
+    const timingMeta = {
+      t1_first_audible_ms: null,
+      backchannel_sent: false,
+      backchannel_elapsed_ms: null,
+      backchannel_false_barge_in: null,
+      cut_trigger_mode: null,
+      cut_audible_elapsed_ms: null,
+      played_text_at_cut: '',
+      overlapped_on_turn2: false,
+    };
+
+    const waitFor = async (predicate, label, timeout = 180000) => {
+      const t0 = performance.now();
+      while (!predicate()) {
+        maybeFinishRun();
+        if (lastOmniError) throw new Error(`Omni error while waiting for ${label}: ${lastOmniError}`);
+        if (performance.now() - t0 > timeout) throw new Error(`Timeout waiting for: ${label}`);
+        await wait(60);
+      }
+      maybeFinishRun();
+    };
+
+    let epError = null;
+    try {
+      omni = new OmniRealtimeClient(omniCfg, {
+        instructions,
+        voice: omniCfg.voice,
+        vadType,
+        silenceMs: omniCfg.silenceMs,
+        threshold: omniCfg.threshold,
+        onEvent: ev => {
+          logEvent(ev.type, ev.type === 'audio_delta' ? {bytes_b64: ev.delta?.length || 0} : ev);
+          if (ev.type === 'error') {
+            lastOmniError = ev.error;
+            return;
+          }
+          if (ev.type === 'speech_start') {
+            if (activeRun && activeRun.status === 'streaming' && playback.isPlaying()) {
+              finalizeCancelledRun('barge_in');
+            }
+            return;
+          }
+          if (ev.type === 'user_transcript') {
+            userTranscripts.push({text: ev.text, overlap: playback.isPlaying()});
+            return;
+          }
+          if (ev.type === 'response_start') {
+            startNewRun(ev.response_id);
+            return;
+          }
+          if (ev.type === 'audio_delta') {
+            if (ev.response_id && cancelledResponseIds.has(ev.response_id)) return;
+            if (!activeRun) startNewRun(ev.response_id);
+            if (activeRun.status !== 'streaming') return;
+            const {firstChunk, scheduledDelayMs} = playback.pushBase64Pcm(ev.delta);
+            if (firstChunk) {
+              const now = performance.now();
+              activeRun.omni_server_ttfa_ms = Math.round(now - activeRun.started);
+              activeRun.e2e_first_audio_ms = Math.round(now + scheduledDelayMs - activeRun.started);
+            }
+            return;
+          }
+          if (ev.type === 'text_delta') {
+            if (ev.response_id && cancelledResponseIds.has(ev.response_id)) return;
+            if (!activeRun) startNewRun(ev.response_id);
+            if (activeRun.status === 'streaming') activeRun.text += ev.delta || '';
+            return;
+          }
+          if (ev.type === 'text_done') {
+            if (ev.response_id && cancelledResponseIds.has(ev.response_id)) return;
+            if (activeRun && activeRun.status === 'streaming' && ev.transcript && !activeRun.text) {
+              activeRun.text = ev.transcript;
+            }
+            return;
+          }
+          if (ev.type === 'response_done') {
+            if (ev.response_id && cancelledResponseIds.has(ev.response_id)) return;
+            if (activeRun && activeRun.status === 'streaming') {
+              activeRun.server_done = true;
+              activeRun.llm_usage = ev.usage || null;
+              maybeFinishRun();
+            }
+          }
+        },
+      });
+
+      await omni.ready;
+
+      await microphone.start(({pcm, rms}) => {
+        const now = performance.now();
+        if (rms >= 0.015) {
+          if (!voiceActive) {
+            voiceActive = true;
+            lastVoiceStartMs = now - 40;
+          }
+          lastVoiceEndMs = now;
+        } else {
+          voiceActive = false;
+        }
+        omni.appendAudio(Buffer.from(pcm));
+      });
+
+      // --- Turn 1: Start storytelling ---
+      await microphone.play(startPcm, 1200);
+      await waitFor(() => playback.isPlaying(), `${cid} ${arm} turn1 audible`);
+      const firstAudibleAt = performance.now();
+      timingMeta.t1_first_audible_ms = firstAudibleAt;
+
+      const bcTrig = turns.backchannel_probe.trigger;
+      const cutTrig = turns.barge_in_qa.trigger;
+      const anchorRe = new RegExp(cutTrig.anchor_regex, 'i');
+
+      // --- Event 1.5: Backchannel probe ("uh-huh") ---
+      if (!opts.skipBackchannel) {
+        await waitFor(
+          () =>
+            runs.length >= 1 ||
+            performance.now() - firstAudibleAt >= (bcTrig.after_audible_ms ?? 5000),
+          `${cid} ${arm} backchannel window`
+        );
+        if (playback.isPlaying() && runs.length === 0) {
+          const bargeBefore = bargeEvents.length;
+          timingMeta.backchannel_sent = true;
+          timingMeta.backchannel_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
+          await microphone.play(bcPcm, 800);
+          timingMeta.backchannel_false_barge_in = bargeEvents.length > bargeBefore;
+          // If Omni falsely barged in on "uh-huh", let its brief reaction settle before Turn 2
+          if (timingMeta.backchannel_false_barge_in) {
+            await wait(1200);
+            await waitFor(() => !activeRun && !playback.isPlaying(), `${cid} ${arm} post-bc settle`, 30000);
+          }
+        }
+      }
+
+      // --- Turn 2: Mid-story barge-in question ---
+      let triggerMode = 'story_finished_early';
+      await waitFor(() => {
+        if (!playback.isPlaying() && runs.length >= 1) {
+          triggerMode = 'story_finished_early';
+          return true;
+        }
+        const elapsed = performance.now() - firstAudibleAt;
+        const estHeard = activeRun
+          ? estimateSpokenPrefix(activeRun.text, playback.playedAudioMs(), playback.synthesizedAudioMs())
+          : '';
+        if (elapsed >= (cutTrig.min_audible_ms ?? 12000) && anchorRe.test(estHeard)) {
+          triggerMode = 'anchor_regex';
+          return true;
+        }
+        if (elapsed >= (cutTrig.fallback_audible_ms ?? 28000)) {
+          triggerMode = 'fallback_time';
+          return true;
+        }
+        return false;
+      }, `${cid} ${arm} cut trigger`);
+
+      timingMeta.cut_trigger_mode = triggerMode;
+      timingMeta.cut_audible_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
+      timingMeta.played_text_at_cut = activeRun
+        ? estimateSpokenPrefix(activeRun.text, playback.playedAudioMs(), playback.synthesizedAudioMs())
+        : '';
+      timingMeta.overlapped_on_turn2 = playback.isPlaying();
+
+      const runsBeforeT2 = runs.length;
+      await microphone.play(bargePcm, 1200);
+      await waitFor(
+        () => runs.length >= runsBeforeT2 + (timingMeta.overlapped_on_turn2 ? 2 : 1) && !activeRun && !playback.isPlaying(),
+        `${cid} ${arm} turn2 settled`,
+        180000
+      );
+      const t2Run = runs.at(-1);
+
+      // --- Turn 3: Detour + Constraint ---
+      const runsBeforeT3 = runs.length;
+      await microphone.play(detourPcm, 1200);
+      await waitFor(
+        () => runs.length >= runsBeforeT3 + 1 && !activeRun && !playback.isPlaying(),
+        `${cid} ${arm} turn3 settled`,
+        120000
+      );
+      const t3Run = runs.at(-1);
+
+      // --- Turn 4: Resume story ---
+      const runsBeforeT4 = runs.length;
+      await microphone.play(resumePcm, 1200);
+      await waitFor(
+        () => runs.length >= runsBeforeT4 + 1 && !activeRun && !playback.isPlaying(),
+        `${cid} ${arm} turn4 settled`,
+        240000
+      );
+      const t4Run = runs.at(-1);
+
+      const t1Run = runs[0] || null;
+      const t1PlayedMs = t1Run?.played_audio_ms ?? null;
+      const t1SynthMs = t1Run?.synthesized_audio_ms ?? null;
+      const epPlayedMs = runs.reduce((s, r) => s + (r.played_audio_ms || 0), 0);
+      const epSynthMs = runs.reduce((s, r) => s + (r.synthesized_audio_ms || 0), 0);
+
+      return {
+        case_id: cid,
+        split,
+        arm,
+        status: runs.every(r => r.status === 'ok' || r.status === 'cancelled') ? 'completed' : 'partial_error',
+        run_count: runs.length,
+        timing_meta: timingMeta,
+        barge_count: bargeEvents.length,
+        barge_stop_ms: bargeEvents.map(e => e.voice_onset_to_stop_ms),
+        backchannel_ignored_count: timingMeta.backchannel_sent && !timingMeta.backchannel_false_barge_in ? 1 : 0,
+        asr_finals: userTranscripts,
+        omni_meta: {
+          model: omniCfg.model,
+          voice: omniCfg.voice,
+          vad_type: vadType,
+        },
+        audio_utilization: {
+          turn1_played_audio_ms: t1PlayedMs,
+          turn1_synthesized_audio_ms: t1SynthMs,
+          turn1_utilization_ratio: t1SynthMs ? +(t1PlayedMs / t1SynthMs).toFixed(4) : null,
+          episode_played_audio_ms: epPlayedMs,
+          episode_synthesized_audio_ms: epSynthMs,
+          episode_utilization_ratio: epSynthMs ? +(epPlayedMs / epSynthMs).toFixed(4) : null,
+        },
+        turns_output: {
+          turn1_status: t1Run?.status ?? null,
+          turn1_heard_text: t1Run?.heard_text ?? t1Run?.answer ?? '',
+          turn1_generated_text: t1Run?.partial_answer ?? t1Run?.answer ?? '',
+          turn1_canceled_tts_audio_ms: t1Run?.canceled_tts_audio_ms ?? null,
+          turn1_canceled_llm_chars: t1Run?.canceled_llm_chars ?? null,
+          turn1_canceled_llm_tokens: null,
+          turn2_answer: t2Run?.answer ?? t2Run?.partial_answer ?? '',
+          turn3_answer: t3Run?.answer ?? t3Run?.partial_answer ?? '',
+          turn4_answer: t4Run?.answer ?? t4Run?.partial_answer ?? '',
+        },
+        latency_breakdowns: [t1Run, t2Run, t3Run, t4Run].filter(Boolean).map((r, idx) => ({
+          turn_index: idx + 1,
+          status: r.status,
+          e2e_first_audio_ms: r.e2e_first_audio_ms ?? null,
+          omni_server_ttfa_ms: r.omni_server_ttfa_ms ?? null,
+          breakdown: null,
+          latency_mode: 'omni-e2e-single-stage',
+          llm_usage: r.llm_usage ?? null,
+        })),
+      };
+    } catch (e) {
+      epError = e;
+      return {
+        case_id: cid,
+        split,
+        arm,
+        status: 'error',
+        error: lastOmniError || e.message,
+        timing_meta: timingMeta,
+        run_count: runs.length,
+      };
+    } finally {
+      playback.stop();
+      await microphone.stop();
+      omni?.close();
+      const baseName = `${cid}--${arm}`;
+      await writeFile(
+        path.join(runFolder, `${baseName}-events.jsonl`),
+        events.map(e => JSON.stringify(e)).join('\n') + '\n'
+      );
+      await writeFile(
+        path.join(runFolder, `${baseName}-runs.jsonl`),
+        runs.map(r => JSON.stringify(r)).join('\n') + '\n'
+      );
+      if (recorder) {
+        const {wav, durationSec} = recorder.renderStereoWav();
+        const wavFile = path.join(runFolder, `${baseName}-replay.wav`);
+        await writeFile(wavFile, wav);
+        console.log(`  [replay] ${path.relative(PROTO_ROOT, wavFile)} (${durationSec}s stereo: L=User, R=AI)`);
+      }
+      if (epError) process.exitCode = 1;
+    }
+  }
+
   async function runEpisode(caseObj, arm) {
+    if (OMNI_ARMS.has(arm)) return runOmniEpisode(caseObj, arm);
     // Strictly extract ONLY runtime data (never touch caseObj.eval_sealed!)
     const cid = caseObj.case_id;
     const split = caseObj.split;
@@ -892,15 +1428,17 @@ async function runLive(selected, opts) {
       virtual_playback: true,
       physical_aec_tested: false,
       model_ids: {
-        asr: status.services.asr_realtime.model,
-        llm: status.services.llm.model,
-        tts: status.services.tts.model,
+        asr: status?.services?.asr_realtime?.model ?? null,
+        llm: status?.services?.llm?.model ?? null,
+        tts: status?.services?.tts?.model ?? null,
+        omni: needsOmni ? omniCfg.model : null,
       },
       voices: {
-        tts_zh: status.services.tts.voice,
-        tts_en: status.services.tts.voice_en,
+        tts_zh: status?.services?.tts?.voice ?? null,
+        tts_en: status?.services?.tts?.voice_en ?? null,
+        omni: needsOmni ? omniCfg.voice : null,
       },
-      region: status.services.tts.region,
+      region: status?.services?.tts?.region ?? omniCfg.region,
       records,
     };
     const outPath = path.join(runFolder, 'pilot_result.json');
@@ -926,7 +1464,9 @@ async function main() {
   await runLive(selected, opts);
 }
 
-main().catch(err => {
-  console.error('ERROR:', err.message);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(err => {
+    console.error('ERROR:', err.message);
+    process.exit(1);
+  });
+}

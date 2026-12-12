@@ -74,8 +74,10 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
         f"- **Timestamp**: `{manifest.get('timestamp')}`",
         f"- **Models**: ASR=`{(manifest.get('model_ids') or {}).get('asr')}` | "
         f"LLM=`{(manifest.get('model_ids') or {}).get('llm')}` | "
-        f"TTS=`{(manifest.get('model_ids') or {}).get('tts')}`",
-        f"- **Voices**: EN=`{(manifest.get('voices') or {}).get('tts_en')}` | ZH=`{(manifest.get('voices') or {}).get('tts_zh')}`",
+        f"TTS=`{(manifest.get('model_ids') or {}).get('tts')}`"
+        + (f" | Omni=`{(manifest.get('model_ids') or {}).get('omni')}`" if (manifest.get('model_ids') or {}).get('omni') else ""),
+        f"- **Voices**: EN=`{(manifest.get('voices') or {}).get('tts_en')}` | ZH=`{(manifest.get('voices') or {}).get('tts_zh')}`"
+        + (f" | Omni=`{(manifest.get('voices') or {}).get('omni')}`" if (manifest.get('voices') or {}).get('omni') else ""),
         "",
         "## 1. Physical & Automated Pre-Screen Summary by Arm",
         "",
@@ -113,6 +115,9 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
         if complete_segs:
             means = [round(sum(row[i] for row in complete_segs) / len(complete_segs), 1) for i in range(4)]
             seg_str = f"{means[0]}/{means[1]}/{means[2]}/{means[3]} (n={len(complete_segs)})"
+        elif arm.startswith("omni_"):
+            means = None
+            seg_str = "Omni E2E (single-stage)"
         else:
             means = None
             seg_str = "N/A"
@@ -196,6 +201,11 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
         )
         if rec.get("b0_hook_notes"):
             md.append(f"- **B0 Naive Hook Applied**: `{rec['b0_hook_notes']}`")
+        if rec.get("omni_meta"):
+            om = rec["omni_meta"]
+            md.append(
+                f"- **Omni Realtime**: model=`{om.get('model')}` | voice=`{om.get('voice')}` | vad=`{om.get('vad_type')}`"
+            )
         if rec.get("memory_final_snapshot"):
             ms = rec["memory_final_snapshot"]
             led = ms.get("ledger") or {}
@@ -366,6 +376,50 @@ def run_self_test() -> None:
                     }
                 ],
             },
+            {
+                "case_id": "dev_01_lucky_charm",
+                "split": "dev",
+                "arm": "omni_realtime",
+                "status": "completed",
+                "barge_count": 1,
+                "barge_stop_ms": [410],
+                "timing_meta": {
+                    "backchannel_sent": True,
+                    "backchannel_false_barge_in": True,
+                    "cut_trigger_mode": "fallback_time",
+                    "cut_audible_elapsed_ms": 18000,
+                },
+                "omni_meta": {
+                    "model": "qwen3.8-omni-flash-realtime",
+                    "voice": "Tina",
+                    "vad_type": "server_vad",
+                },
+                "audio_utilization": {
+                    "turn1_played_audio_ms": 18000,
+                    "turn1_synthesized_audio_ms": 48000,
+                    "turn1_utilization_ratio": 0.375,
+                },
+                "asr_finals": [{"text": "Wait a second...", "overlap": True}],
+                "turns_output": {
+                    "turn1_heard_text": "Once upon a time...",
+                    "turn1_generated_text": "Once upon a time... long buffered audio",
+                    "turn1_canceled_tts_audio_ms": 30000,
+                    "turn1_canceled_llm_chars": 210,
+                    "turn2_answer": "They sold it because they did not know it was a lucky charm.",
+                    "turn3_answer": "A chest stores things. Got it, Milo!",
+                    "turn4_answer": "Milo carried the cat across the broad river, the mouse fetched the charm, and the cat raced over the roof.",
+                },
+                "latency_breakdowns": [
+                    {
+                        "turn_index": 2,
+                        "status": "ok",
+                        "e2e_first_audio_ms": 620,
+                        "omni_server_ttfa_ms": 540,
+                        "breakdown": None,
+                        "latency_mode": "omni-e2e-single-stage",
+                    }
+                ],
+            },
         ],
     }
 
@@ -377,6 +431,9 @@ def run_self_test() -> None:
     assert summary["c_full"]["t1_tts_utilization_mean_pct"] == 79.0, "Expected T1 TTS util 79.0% in mock c_full"
     assert summary["c_full"]["m2_regex_clean"] == "1/1", "Expected clean M2 in mock c_full"
     assert summary["c_full"]["m4_auto_pass"] == "1/1", "Expected rename pass in mock c_full"
+    assert summary["omni_realtime"]["turn2_ttfa_p50_ms"] == 620.0, "Expected Omni TTFA 620ms"
+    assert summary["omni_realtime"]["backchannel_false_barge_in"] == "1/1", "Expected Omni server_vad BC false barge-in"
+    assert "Omni E2E (single-stage)" in md, "Expected Omni E2E label in markdown table"
     print("OK: inspect_pilot.py self-test PASSED.")
     print(json.dumps(summary, indent=2))
 

@@ -53,7 +53,8 @@ export function attachRealtimeASR(server,c){
  const wss=new WebSocketServer({noServer:true,maxPayload:16*1024});
  server.on('upgrade',(req,socket,head)=>{
   const u=new URL(req.url,'http://localhost');
-  if(u.pathname!=='/api/call/asr'||req.headers.origin!==`http://${req.headers.host}`){socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');return;}
+  if(u.pathname!=='/api/call/asr')return;
+  if(req.headers.origin!==`http://${req.headers.host}`){socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');return;}
   wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws));
  });
  wss.on('connection',client=>{

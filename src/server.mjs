@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {config,publicConfig,recognize,chat,synthesize,ApiError} from './providers.mjs';
 import {streamTurn} from './streaming.mjs';
 import {realtimeConfig,publicRealtime,attachRealtimeASR} from './realtime-asr.mjs';
+import {omniConfig,publicOmni,attachOmniRealtime} from './omni-realtime.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const assets=process.env.MODEL_DIR||path.join(root,'assets','avatar');
 const files=await readdir(assets);
@@ -12,6 +13,7 @@ const modelFile=files.find(x=>x.endsWith('.model3.json'));
 if(!modelFile)throw Error('模型目录缺少 .model3.json');
 const services=config();
 const realtimeASR=realtimeConfig(services);
+const omniRealtime=omniConfig(services);
 async function readBody(req,max=64000){let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>max)throw new ApiError('请求过大',413);chunks.push(chunk);}return Buffer.concat(chunks);}
 async function readJSON(req){try{return JSON.parse((await readBody(req)).toString());}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('无效 JSON',400);}}
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));};
@@ -26,7 +28,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.method==='POST'){
   const origin=req.headers.origin;if(origin&&origin!==`http://${req.headers.host}`)return json(res,403,{error:'拒绝跨站请求'});
  }
- if(req.method==='GET'&&u.pathname==='/api/status')return json(res,200,{llm:publicConfig(services).llm.ready,services:{...publicConfig(services),asr_realtime:publicRealtime(realtimeASR)},protocol:'native-stream-v1',protocols:['whole-response-v1','native-stream-v1','full-duplex-v1']});
+ if(req.method==='GET'&&u.pathname==='/api/status')return json(res,200,{llm:publicConfig(services).llm.ready,services:{...publicConfig(services),asr_realtime:publicRealtime(realtimeASR),omni_realtime:publicOmni(omniRealtime)},protocol:'native-stream-v1',protocols:['whole-response-v1','native-stream-v1','full-duplex-v1','omni-realtime-v1']});
  if(req.method==='GET'&&u.pathname==='/api/cases')return await staticFile(res,path.join(root,'scripts','smoke'),u.searchParams.get('language')==='en'?'cases-en.json':'cases.json');
  if(req.method==='POST'&&u.pathname==='/api/asr'){
   if(!(req.headers['content-type']||'').startsWith('audio/wav'))throw new ApiError('只接收 PCM WAV 录音',415);
@@ -75,4 +77,9 @@ const server=http.createServer(async(req,res)=>{try{
  await staticFile(res,path.join(root,'public'),decodeURIComponent(u.pathname==='/'?'index.html':u.pathname.slice(1)));
 }catch(e){if(res.headersSent){res.destroy();return;}json(res,e.status||(e.code==='ENOENT'?404:500),{error:e instanceof ApiError?e.message:'请求失败，请检查配置或服务日志'});}});
 attachRealtimeASR(server,realtimeASR);
+attachOmniRealtime(server,omniRealtime);
+server.on('upgrade',(req,socket)=>{
+ const u=new URL(req.url,'http://localhost');
+ if(!['/api/call/asr','/api/call/omni'].includes(u.pathname))socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+});
 server.listen(Number(process.env.PORT)||8876,'127.0.0.1',()=>console.log('Live2D 原型：http://127.0.0.1:'+(process.env.PORT||8876)));
