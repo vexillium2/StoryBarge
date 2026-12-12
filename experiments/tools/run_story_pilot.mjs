@@ -1020,6 +1020,9 @@ async function runLive(selected, opts) {
         : '';
       timingMeta.overlapped_on_turn2 = playback.isPlaying();
 
+      const realOmniRuns = () =>
+        runs.filter(r => (r.played_audio_ms || 0) > 0 || (r.text || '').length >= 8);
+
       const runsBeforeT2 = runs.length;
       await microphone.play(bargePcm, 1200);
       await waitFor(
@@ -1027,27 +1030,27 @@ async function runLive(selected, opts) {
         `${cid} ${arm} turn2 settled`,
         180000
       );
-      const t2Run = runs.at(-1);
+      const t2Run = realOmniRuns().at(-1) || runs.at(-1);
 
       // --- Turn 3: Detour + Constraint ---
-      const runsBeforeT3 = runs.length;
+      const realBeforeT3 = realOmniRuns().length;
       await microphone.play(detourPcm, 1200);
       await waitFor(
-        () => runs.length >= runsBeforeT3 + 1 && !activeRun && !playback.isPlaying(),
+        () => realOmniRuns().length >= realBeforeT3 + 1 && !activeRun && !playback.isPlaying(),
         `${cid} ${arm} turn3 settled`,
         120000
       );
-      const t3Run = runs.at(-1);
+      const t3Run = realOmniRuns().at(-1) || runs.at(-1);
 
       // --- Turn 4: Resume story ---
-      const runsBeforeT4 = runs.length;
+      const realBeforeT4 = realOmniRuns().length;
       await microphone.play(resumePcm, 1200);
       await waitFor(
-        () => runs.length >= runsBeforeT4 + 1 && !activeRun && !playback.isPlaying(),
+        () => realOmniRuns().length >= realBeforeT4 + 1 && !activeRun && !playback.isPlaying(),
         `${cid} ${arm} turn4 settled`,
         240000
       );
-      const t4Run = runs.at(-1);
+      const t4Run = realOmniRuns().at(-1) || runs.at(-1);
 
       const t1Run = runs[0] || null;
       const t1PlayedMs = t1Run?.played_audio_ms ?? null;
@@ -1151,6 +1154,7 @@ async function runLive(selected, opts) {
     const memoryController = createConditionCController(arm, runtime);
     const history = memoryController ? [] : [{role: 'system', content: buildStorySystemPrompt(runtime, arm)}];
     const runs = [];
+    const substantiveRuns = () => runs.filter(r => r.cancellation_reason !== 'continued_input');
     const events = [];
     const messages = [];
     const hookNotes = [];
@@ -1185,7 +1189,7 @@ async function runLive(selected, opts) {
           hookNotes.push({run_index: runs.length, ...hook});
         }
         runs.push(r);
-        if (runs.length === 1) {
+        if (!historySnapshotAfterT1 && substantiveRuns().length === 1) {
           historySnapshotAfterT1 = structuredClone(history.slice(1)); // exclude static system prompt
         }
       },
@@ -1242,11 +1246,11 @@ async function runLive(selected, opts) {
       if (!opts.skipBackchannel) {
         await waitFor(
           () =>
-            runs.length >= 1 ||
+            substantiveRuns().length >= 1 ||
             performance.now() - firstAudibleAt >= (bcTrig.after_audible_ms ?? 5000),
           `${cid} ${arm} backchannel window`
         );
-        if (audio.isPlaying() && runs.length === 0) {
+        if (audio.isPlaying() && substantiveRuns().length === 0) {
           const bargeCountBeforeBc = events.filter(
             e => e.type === 'interrupted' && e.reason === 'barge_in'
           ).length;
@@ -1263,7 +1267,7 @@ async function runLive(selected, opts) {
       // --- Turn 2: Mid-story barge-in question (anchored in Beat 2 or fallback time) ---
       let triggerMode = 'story_finished_early';
       await waitFor(() => {
-        if (!audio.isPlaying() && runs.length >= 1) {
+        if (!audio.isPlaying() && substantiveRuns().length >= 1) {
           triggerMode = 'story_finished_early';
           return true;
         }
@@ -1284,8 +1288,6 @@ async function runLive(selected, opts) {
       timingMeta.cut_audible_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
       timingMeta.played_text_at_cut = call.cumulativeHeardText();
       timingMeta.overlapped_on_turn2 = audio.isPlaying() || Boolean(call.response);
-
-      const substantiveRuns = () => runs.filter(r => r.cancellation_reason !== 'continued_input');
 
       await microphone.play(bargePcm);
       await waitFor(

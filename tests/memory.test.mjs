@@ -548,3 +548,33 @@ test('CallSession + SpokenMemoryController handles paced auto-chaining and mid-w
     await call.stop();
   }
 });
+
+test('alignHeardSentenceCount filters stopwords so repeated "the" in later sentences never skips unheard middle sentences', () => {
+  const units = [
+    {
+      id: 1,
+      text: [
+        'Once upon a time, there was a poor man named Taro, who people also called the Wanderer, making him almost helpless in the wide world.',
+        'He had often wished for a companion to share his solitude with.',
+        'So, Taro hung up his bundle on the branch of a tree and set out in quest of game.',
+        'When he returned to the spot in the evening, he saw the lodge by the edge of the trees beside the stream.',
+      ].join(' '),
+    },
+    {
+      id: 2,
+      text: 'The next morning Taro went hunting in the forest.',
+    },
+  ];
+  const ledger = new ContentLedger({title: 'WandererRegression', units});
+  const bm = ledger.commitInterruption({
+    heardText:
+      'Once upon a time, there was a poor man named Taro, who people also called the Wanderer, making him almost helpless in the wide world.',
+    generatedText: units[0].text,
+    playedMs: 8000,
+    totalSynthMs: 25000,
+  });
+  assert.equal(bm.sentenceCursor, 1, 'must stop at sentence 1 (not jump to sentence 3 because of "the")');
+  const part = ledger.partition({paced: true});
+  assert.ok(part.activeWindowText.includes('companion to share his solitude'));
+  assert.ok(part.activeWindowText.includes('hung up his bundle on the branch'));
+});

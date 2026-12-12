@@ -24,6 +24,21 @@ function normalizeWords(text) {
     .filter(Boolean);
 }
 
+const ALIGN_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'his', 'her', 'was', 'were',
+  'had', 'have', 'has', 'from', 'into', 'onto', 'but', 'not', 'are', 'you',
+  'she', 'him', 'its', 'all', 'out', 'who', 'one', 'two', 'they', 'them',
+  'their', 'been', 'being', 'upon', 'over', 'under', 'when', 'then', 'than',
+  'what', 'which', 'where', 'there', 'here', 'very', 'some', 'such', 'only',
+  'just', 'also', 'even', 'more', 'most', 'much', 'about', 'after', 'before',
+  'would', 'could', 'should', 'will', 'shall', 'did', 'does', 'doing', 'said',
+  'says', 'like', 'back', 'down', 'away', 'went', 'came', 'made', 'make',
+]);
+
+function contentWords(text) {
+  return normalizeWords(text).filter(w => w.length >= 3 && !ALIGN_STOPWORDS.has(w));
+}
+
 /**
  * Fallback sub-sentence estimator when TTS sentence-end timestamps yielded empty heardText
  * (e.g., interrupted mid-way through a long first sentence after 20+ seconds of playback).
@@ -46,20 +61,23 @@ export function estimateSpokenPrefix(generatedText, playedMs, totalSynthMs) {
  */
 function alignHeardSentenceCount(sourceSentences, heardText, generatedText) {
   if (!sourceSentences.length) return 0;
-  const heardWords = normalizeWords(heardText);
-  if (!heardWords.length) return 0;
+  const heardAll = normalizeWords(heardText);
+  if (!heardAll.length) return 0;
 
-  // 1. Check lexical anchor from the last 8 heard words against each source sentence.
-  const tailWindow = new Set(heardWords.slice(-8));
+  // 1. Check lexical anchor using deduplicated content words from the tail of heardText.
+  //    Filtering stopwords prevents later sentences with repeated "the"/"and" from stealing matches.
+  const heardContent = contentWords(heardText);
+  const anchorPool = heardContent.length ? heardContent : heardAll;
+  const tailWindow = new Set(anchorPool.slice(-8));
   let bestIdx = -1;
   let bestHits = 0;
   for (let i = 0; i < sourceSentences.length; i++) {
-    const sWords = normalizeWords(sourceSentences[i]);
+    const sWordSet = new Set(contentWords(sourceSentences[i]));
     let hits = 0;
-    for (const w of sWords) {
-      if (w.length >= 3 && tailWindow.has(w)) hits++;
+    for (const w of sWordSet) {
+      if (tailWindow.has(w)) hits++;
     }
-    if (hits >= bestHits && hits >= 2) {
+    if (hits > bestHits && hits >= 2) {
       bestHits = hits;
       bestIdx = i;
     }
@@ -69,8 +87,8 @@ function alignHeardSentenceCount(sourceSentences, heardText, generatedText) {
     // and covers most of that sentence's content words; otherwise keep `bestIdx`
     // in the active tail so the unheard half of the interrupted sentence is never dropped.
     const endsSentence = /[.!?。！？]["'”’)\]]*$/.test(String(heardText || '').trim());
-    const heardSet = new Set(heardWords);
-    const targetWords = normalizeWords(sourceSentences[bestIdx]).filter(w => w.length >= 3);
+    const heardSet = new Set(heardContent.length ? heardContent : heardAll);
+    const targetWords = [...new Set(contentWords(sourceSentences[bestIdx]))];
     const coverage = targetWords.length
       ? targetWords.filter(w => heardSet.has(w)).length / targetWords.length
       : 0;
@@ -80,9 +98,9 @@ function alignHeardSentenceCount(sourceSentences, heardText, generatedText) {
     return bestIdx;
   }
 
-  // 2. Fallback: proportional fraction of heardWords vs generatedWords (or sourceWords).
+  // 2. Fallback: proportional fraction of heardAll vs generatedWords (or sourceWords).
   const refWords = normalizeWords(generatedText || sourceSentences.join(' '));
-  const frac = Math.min(0.95, heardWords.length / Math.max(1, refWords.length));
+  const frac = Math.min(0.95, heardAll.length / Math.max(1, refWords.length));
   return Math.min(sourceSentences.length - 1, Math.floor(frac * sourceSentences.length));
 }
 
