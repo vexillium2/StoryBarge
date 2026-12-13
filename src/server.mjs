@@ -54,7 +54,7 @@ const server=http.createServer(async(req,res)=>{try{
  }
  if(req.method==='POST'&&['/api/chat','/api/chat/stream'].includes(u.pathname)){
   const data=await readJSON(req);
-  if(!Array.isArray(data.messages)||!data.messages.length||data.messages.some(m=>!['user','assistant','system'].includes(m.role)||typeof m.content!=='string'||m.content.length>6000))return json(res,400,{error:'消息格式无效'});
+  if(!Array.isArray(data.messages)||!data.messages.length||data.messages.some(m=>!['user','assistant','system'].includes(m.role)||typeof m.content!=='string'||m.content.length>12000))return json(res,400,{error:'消息格式无效'});
   const language=data.language??'zh';if(!['zh','en'].includes(language))throw new ApiError('语言参数无效',400);
   if(u.pathname.endsWith('/stream')){
    const rate=Number(data.rate??1);if(!Number.isFinite(rate)||rate<.5||rate>2)throw new ApiError('语速应为 0.5–2',400);

@@ -18,6 +18,7 @@ import {
   classifyPausedTurnIntent,
   extractConstraintsDeterministic,
 } from './working-memory.mjs';
+import {formatSharedStoryPolicy} from '../story-policy.mjs';
 
 export const STATES = Object.freeze({
   IDLE: 'IDLE',
@@ -153,11 +154,8 @@ export class SpokenMemoryController {
 
       const sysParts = [
         `Guided Voice Session (PAUSED FOR Q&A) — "${this.ledger.title}".`,
-        `Rules:`,
-        `1. Answer the listener's question concisely in 2–3 natural spoken sentences.`,
-        `2. Briefly acknowledge any name change, style preference, or end-of-session request.`,
-        `3. STAY PAUSED after answering—do NOT resume delivering the remaining content until the listener asks to continue.`,
-        `4. Never output markdown, bullet lists, or section numbers.`,
+        `Shared Rules (strictly enforce while paused):`,
+        formatSharedStoryPolicy(),
         glossaryBlock,
         constraintBlock,
         knowledgeSection,
@@ -198,13 +196,12 @@ export class SpokenMemoryController {
 
     const sysParts = [
       `Guided Voice Session (ACTIVE DELIVERY) — "${this.ledger.title}".`,
-      `Rules (override default 2–3 sentence brevity while delivering this passage):`,
-      `1. Deliver ONLY the passage provided below completely and vividly in natural spoken prose; do NOT skip sentences, do NOT add extra sections beyond this passage, and never read aloud labels like "Section 2".`,
-      `2. Strictly apply all Active Listener Constraints below throughout your delivery.`,
+      `Shared Rules (override default 2–3 sentence brevity ONLY while actively delivering the passage below):`,
+      formatSharedStoryPolicy(),
       resumeHint,
       constraintBlock,
       finalCommitBlock,
-      `Passage to Deliver Now:\n${deliveryText}`,
+      `Passage to Deliver Now (deliver completely, without skipping sentences or adding future passages):\n${deliveryText}`,
     ].filter(Boolean);
 
     const userPrompt = isAutoChain

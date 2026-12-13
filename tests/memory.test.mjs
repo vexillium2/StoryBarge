@@ -16,6 +16,8 @@ import {
   STATES,
 } from '../src/memory/spoken-memory-controller.mjs';
 import {CallSession} from '../public/call-session.js';
+import {SHARED_STORY_POLICY_LINES, formatSharedStoryPolicy} from '../src/story-policy.mjs';
+import {buildStorySystemPrompt} from '../experiments/tools/run_story_pilot.mjs';
 
 const SAMPLE_UNITS = [
   {
@@ -577,4 +579,35 @@ test('alignHeardSentenceCount filters stopwords so repeated "the" in later sente
   const part = ledger.partition({paced: true});
   assert.ok(part.activeWindowText.includes('companion to share his solitude'));
   assert.ok(part.activeWindowText.includes('hung up his bundle on the branch'));
+});
+
+test('shared storytelling policy is identical across B1+ (barge_strong_prompt) and Condition C arms', () => {
+  const sharedBlock = formatSharedStoryPolicy();
+  assert.ok(sharedBlock.includes('NEVER invent or fabricate fake plot events or endings'));
+
+  const runtime = {
+    story_title: 'The Windmill Compass',
+    sections: SAMPLE_UNITS.map((u, idx) => ({section_id: idx + 1, text: u.text})),
+  };
+  const b1PlusPrompt = buildStorySystemPrompt(runtime, 'barge_strong_prompt');
+  assert.ok(b1PlusPrompt.includes(sharedBlock), 'B1+ must embed the exact shared policy lines');
+
+  const ctrl = new SpokenMemoryController({
+    title: runtime.story_title,
+    units: SAMPLE_UNITS,
+    epistemicGating: true,
+    horizonPacing: true,
+  });
+  const t1 = ctrl.onUserUtterance('Please tell me the story.');
+  assert.ok(t1.messages[0].content.includes(sharedBlock), 'Condition C DELIVERING must embed shared policy');
+
+  ctrl.onInterrupted({heardText: 'In a quiet valley stood an old windmill.', generatedText: SAMPLE_UNITS[0].text});
+  const t2 = ctrl.onUserUtterance('Finish telling the entire story right now!');
+  assert.ok(
+    t2.messages[0].content.includes(sharedBlock),
+    'Condition C DETOUR_PAUSED must embed the exact same anti-fabrication shared policy'
+  );
+  for (const line of SHARED_STORY_POLICY_LINES) {
+    assert.ok(b1PlusPrompt.includes(line) && t2.messages[0].content.includes(line));
+  }
 });

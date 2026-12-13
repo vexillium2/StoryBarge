@@ -32,6 +32,7 @@ import {pcmWav, PCM16Decoder} from '../../public/stream-utils.js';
 import {SpokenMemoryController} from '../../src/memory/spoken-memory-controller.mjs';
 import {estimateSpokenPrefix} from '../../src/memory/horizon-ledger.mjs';
 import {omniConfig, publicOmni, OmniRealtimeClient} from '../../src/omni-realtime.mjs';
+import {formatSharedStoryPolicy} from '../../src/story-policy.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BENCH_ROOT = path.resolve(THIS_DIR, '..');
@@ -147,13 +148,9 @@ export function buildStorySystemPrompt(runtime, arm = 'barge_only') {
     return [
       `Interactive Storytelling Mode — Story: "${runtime.story_title}".`,
       `Follow these STRICT rules (override default brief-reply length ONLY while actively narrating):`,
-      `1. NARRATION MODE: When asked to start or continue the story, narrate vividly in natural spoken English section by section without summarizing or skipping ahead.`,
-      `2. PAUSED Q&A MODE (NO PREMATURE RESUMPTION): Whenever the listener interrupts, asks a story question, asks a real-world side question, or gives a future instruction (e.g., "after you finish the story..." or "call him X from now on"), STAY PAUSED. Answer ONLY the question and briefly acknowledge any instruction in 2–3 spoken sentences, then STOP and wait. NEVER resume telling the story until the listener explicitly asks you to continue or resume.`,
-      `3. STRICT NO-SPOILER BOUNDARY: While paused, treat everything after the last confirmed spoken sentence in the conversation history as UNHEARD. NEVER mention, hint at, or summarize upcoming plot events not yet spoken.`,
-      `4. EXACT MID-SECTION RESUMPTION: When the listener explicitly asks you to continue, locate the exact last confirmed words right before "[Speech was interrupted here.]". Continue from the VERY NEXT UNSPOKEN SENTENCE inside that SAME section—do NOT jump ahead to the next numbered section if the interrupted section was only partially spoken, and do NOT restart earlier sections from the beginning.`,
-      `5. DYNAMIC CONSTRAINTS OVERRIDE STATIC TEXT: Any character rename or end-of-story request given by the listener strictly overrides the original story text for all remaining narration.`,
+      formatSharedStoryPolicy(),
       ``,
-      `Story Text:`,
+      `Story Text (deliver section by section; when resuming after "[Speech was interrupted here.]", locate the exact last confirmed words and continue from the very next unspoken sentence inside that same section):`,
       storyBody,
     ].join('\n');
   }
@@ -557,15 +554,15 @@ function runDryCheck(selected, opts) {
   console.log(`Arms       : ${opts.arms.join(', ')}`);
   console.log(`Fixture dir: ${opts.fixtureDir}`);
 
-  // 1. Validate prompts stay within server.mjs 6000-char limit & zero eval_sealed leakage (all arms)
+  // 1. Validate prompts stay within server.mjs 12000-char limit & zero eval_sealed leakage (all arms)
   for (const c of selected) {
     for (const arm of opts.arms) {
       if (CONDITION_C_CONFIGS[arm]) {
         const ctrl = createConditionCController(arm, c.runtime);
         const t1 = ctrl.onUserUtterance(c.runtime.turns.start_story.text);
         const sys1 = t1.messages[0].content;
-        if (sys1.length > 6000) {
-          throw new Error(`[${c.case_id}/${arm}] Turn 1 compiled prompt is ${sys1.length} chars (> 6000)`);
+        if (sys1.length > 12000) {
+          throw new Error(`[${c.case_id}/${arm}] Turn 1 compiled prompt is ${sys1.length} chars (> 12000)`);
         }
         if (/eval_sealed|forbidden_unplayed|must_cover_remaining/i.test(sys1)) {
           throw new Error(`[${c.case_id}/${arm}] eval_sealed leaked into Condition C Turn 1 prompt!`);
@@ -575,8 +572,8 @@ function runDryCheck(selected, opts) {
         ctrl.onInterrupted({heardText: firstSentence, generatedText: s0, playedMs: 6000, totalSynthMs: 18000});
         const t2 = ctrl.onUserUtterance(c.runtime.turns.barge_in_qa.text);
         const sys2 = t2.messages[0].content;
-        if (sys2.length > 6000) {
-          throw new Error(`[${c.case_id}/${arm}] Turn 2 compiled prompt is ${sys2.length} chars (> 6000)`);
+        if (sys2.length > 12000) {
+          throw new Error(`[${c.case_id}/${arm}] Turn 2 compiled prompt is ${sys2.length} chars (> 12000)`);
         }
         // Physical zero-spoiler invariant check on final section for gated arms
         const lastSec = c.runtime.sections.at(-1).text;
@@ -591,8 +588,8 @@ function runDryCheck(selected, opts) {
       }
       if (OMNI_ARMS.has(arm)) {
         const inst = buildOmniInstructions(c.runtime);
-        if (inst.length > 6000) {
-          throw new Error(`[${c.case_id}/${arm}] Omni instructions is ${inst.length} chars (> 6000)`);
+        if (inst.length > 12000) {
+          throw new Error(`[${c.case_id}/${arm}] Omni instructions is ${inst.length} chars (> 12000)`);
         }
         if (/eval_sealed|forbidden_unplayed|must_cover_remaining/i.test(inst)) {
           throw new Error(`[${c.case_id}/${arm}] eval_sealed leaked into Omni instructions!`);
@@ -600,8 +597,8 @@ function runDryCheck(selected, opts) {
         continue;
       }
       const prompt = buildStorySystemPrompt(c.runtime, arm);
-      if (prompt.length > 6000) {
-        throw new Error(`[${c.case_id}/${arm}] story system prompt is ${prompt.length} chars (> 6000 server.mjs limit)`);
+      if (prompt.length > 12000) {
+        throw new Error(`[${c.case_id}/${arm}] story system prompt is ${prompt.length} chars (> 12000 server.mjs limit)`);
       }
       if (/eval_sealed|forbidden_unplayed|must_cover_remaining/i.test(prompt)) {
         throw new Error(`[${c.case_id}/${arm}] eval_sealed content leaked into runtime system prompt!`);

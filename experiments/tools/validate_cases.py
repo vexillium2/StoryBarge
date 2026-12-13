@@ -78,16 +78,16 @@ def validate_file(path: Path) -> list[str]:
         if leaked:
             errors.append(f"[{cid}] forbidden eval keys found inside runtime: {leaked}")
 
-        # 2. Sections check & server.mjs 6000-char safety check
+        # 2. Sections check & server.mjs 12000-char safety check
         secs = rt.get("sections", [])
         if len(secs) < 4:
             errors.append(f"[{cid}] expected >= 4 sections, got {len(secs)}")
         sec_by_id = {s["section_id"]: s["text"] for s in secs}
         story_chars = sum(len(s["text"]) for s in secs)
-        # Allow ~1400 chars overhead for narrator system prompt
-        if story_chars + 1400 > 6000:
+        # Allow ~1800 chars overhead for shared narrator policy prompt
+        if story_chars + 1800 > 12000:
             errors.append(
-                f"[{cid}] combined story ({story_chars} chars) + prompt may exceed server.mjs 6000-char limit"
+                f"[{cid}] combined story ({story_chars} chars) + prompt may exceed server.mjs 12000-char limit"
             )
 
         # 3. Turns & backchannel policy check

@@ -397,7 +397,7 @@ export function attachOmniRealtime(server, c) {
         const e = JSON.parse(bytes.toString());
         if (e.type === 'start' && !upstream) {
           clearTimeout(startup);
-          const instructions = typeof e.instructions === 'string' ? e.instructions.slice(0, 6000) : '';
+          const instructions = typeof e.instructions === 'string' ? e.instructions.slice(0, 12000) : '';
           const voice = typeof e.voice === 'string' && e.voice.trim() ? e.voice.trim() : c.voice;
           const vadType =
             typeof e.vad_type === 'string' && VALID_VAD_TYPES.has(e.vad_type)
