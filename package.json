@@ -9,6 +9,7 @@
     "bench:validate": "python3 experiments/tools/validate_cases.py experiments/data/dev_cases.json experiments/data/test_cases.json",
     "bench:dry": "node experiments/tools/run_story_pilot.mjs --dry-run --arms turn_taking,barge_naive,barge_only,barge_strong_prompt,c_full,c_no_gating,c_no_pacing,omni_realtime,omni_semantic_vad",
     "bench:selftest": "python3 experiments/tools/inspect_pilot.py --self-test",
+    "data:prepare": "bash scripts/prepare_data.sh",
     "check": "npm test && npm run bench:validate && npm run bench:dry && npm run bench:selftest"
   },
   "dependencies": {
