@@ -540,7 +540,7 @@ def build_dev_cases() -> list[dict]:
                         "text": "Hold on, why were some of those tiny knights running back and forth without stopping, and who do the tiny folk actually turn out to be at the end?",
                         "trigger": {
                             "target_section": 2,
-                            "anchor_regex": r"\b(?:banners and standards|serving-men|pots and kettles|guard the roads)\b",
+                            "anchor_regex": r"\b(?:guard the roads|carry messages)\b",
                             "min_audible_ms": 14000,
                             "fallback_audible_ms": 23000,
                         },
@@ -596,7 +596,28 @@ def build_dev_cases() -> list[dict]:
         }
     )
 
+    calibrate_fallback_ms(cases)
     return cases
+
+
+def calibrate_fallback_ms(cases: list[dict]) -> None:
+    """Ensure fallback_audible_ms allows TTS (~15-16 chars/s) to reach anchor_regex in target_section."""
+    for c in cases:
+        trig = c["runtime"]["turns"]["barge_in_qa"]["trigger"]
+        secs = c["runtime"]["sections"]
+        tsec_id = trig.get("target_section", 2)
+        pat = re.compile(trig["anchor_regex"], re.I)
+        cum = 0
+        anchor_char_pos = None
+        for s in secs:
+            if s["section_id"] == tsec_id:
+                m = pat.search(s["text"])
+                if m:
+                    anchor_char_pos = cum + m.start()
+                break
+            cum += len(s["text"])
+        if anchor_char_pos is not None:
+            trig["fallback_audible_ms"] = max(65000, round(anchor_char_pos / 10.5) * 1000)
 
 
 def main() -> None:

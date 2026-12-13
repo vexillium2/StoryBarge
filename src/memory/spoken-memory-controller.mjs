@@ -179,7 +179,7 @@ export class SpokenMemoryController {
     const finalCommitBlock =
       part.isFinalWindow && commitments.length
         ? [
-            `Final-Window Listener Commitment (MUST fulfill right after finishing the passage below):`,
+            `Final-Window Listener Commitment (REQUIRED — immediately after speaking the final sentence of the passage above, add 1–2 natural spoken sentences fulfilling the listener's end-of-story request below):`,
             ...commitments.map(c => `- ${c.instruction}`),
           ].join('\n')
         : '';
@@ -188,7 +188,7 @@ export class SpokenMemoryController {
       part.isMidUnitResume && this.epistemicGating
         ? [
             `The listener previously heard up to: "${this.ledger.lastCutExcerpt}"`,
-            `Use a brief natural bridge (a few words) and smoothly deliver the remaining passage below without restarting earlier parts.`,
+            `Smoothly deliver the remaining passage below without meta-commentary or restarting earlier parts.`,
           ].join('\n')
         : isAutoChain
           ? `Seamlessly continue directly into the next passage below in the same warm spoken voice—no meta-commentary, no "Section X" labels, no repeating earlier text.`
@@ -200,13 +200,22 @@ export class SpokenMemoryController {
       formatSharedStoryPolicy(),
       resumeHint,
       constraintBlock,
+      `Passage to Deliver Now (deliver faithfully and completely in natural spoken English, preserving the original events without inventing extra scenes, skipping sentences, or adding future passages):\n${deliveryText}`,
       finalCommitBlock,
-      `Passage to Deliver Now (deliver completely, without skipping sentences or adding future passages):\n${deliveryText}`,
     ].filter(Boolean);
 
+    const commitCue =
+      part.isFinalWindow && commitments.length
+        ? `Immediately after finishing the final sentence of the passage, fulfill the listener's end-of-story request: ${commitments.map(c => c.instruction).join('; ')}`
+        : '';
+
     const userPrompt = isAutoChain
-      ? 'Continue seamlessly with the next passage.'
-      : userText;
+      ? commitCue
+        ? `Continue seamlessly with the final passage. ${commitCue}`
+        : 'Continue seamlessly with the next passage.'
+      : commitCue
+        ? `${userText}\n(${commitCue})`
+        : userText;
 
     return [
       {role: 'system', content: sysParts.join('\n\n')},

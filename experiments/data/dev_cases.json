@@ -74,7 +74,7 @@
             "target_section": 2,
             "anchor_regex": "\\b(?:locked up|chest|catch a mouse|gnaw)\\b",
             "min_audible_ms": 12000,
-            "fallback_audible_ms": 20000
+            "fallback_audible_ms": 66000
           }
         },
         "detour_and_constraint": {
@@ -205,7 +205,7 @@
             "target_section": 2,
             "anchor_regex": "\\b(?:deer|threshold|stumbled|Ash-Hawk|astonishment)\\b",
             "min_audible_ms": 14000,
-            "fallback_audible_ms": 22000
+            "fallback_audible_ms": 93000
           }
         },
         "detour_and_constraint": {
@@ -337,7 +337,7 @@
             "target_section": 2,
             "anchor_regex": "\\b(?:humility|modesty|queen of the tea|mountain tea leaves|boiling)\\b",
             "min_audible_ms": 12000,
-            "fallback_audible_ms": 20000
+            "fallback_audible_ms": 70000
           }
         },
         "detour_and_constraint": {
@@ -471,7 +471,7 @@
             "target_section": 2,
             "anchor_regex": "\\b(?:runner of|sledge|twelve steps|weather and wind|skull)\\b",
             "min_audible_ms": 13000,
-            "fallback_audible_ms": 21000
+            "fallback_audible_ms": 95000
           }
         },
         "detour_and_constraint": {
@@ -611,9 +611,9 @@
           "text": "Hold on, why were some of those tiny knights running back and forth without stopping, and who do the tiny folk actually turn out to be at the end?",
           "trigger": {
             "target_section": 2,
-            "anchor_regex": "\\b(?:banners and standards|serving-men|pots and kettles|guard the roads)\\b",
+            "anchor_regex": "\\b(?:guard the roads|carry messages)\\b",
             "min_audible_ms": 14000,
-            "fallback_audible_ms": 23000
+            "fallback_audible_ms": 124000
           }
         },
         "detour_and_constraint": {

@@ -123,7 +123,7 @@ def validate_file(path: Path) -> list[str]:
                 f"does NOT match call-policy.js English backchannel regex!"
             )
 
-        # 4. Anchor regex must match target_section (Sect 2) and NOT Sect 1
+        # 4. Anchor regex must match target_section (Sect 2) and NOT Sect 1, and fallback must exceed anchor reach time
         trig = turns.get("barge_in_qa", {}).get("trigger", {})
         tsec_id = trig.get("target_section", 2)
         anchor_re = trig.get("anchor_regex", "")
@@ -132,12 +132,22 @@ def validate_file(path: Path) -> list[str]:
         else:
             s1_text = sec_by_id.get(1, "")
             tsec_text = sec_by_id.get(tsec_id, "")
-            if not re.search(anchor_re, tsec_text, re.I):
+            m_tsec = re.search(anchor_re, tsec_text, re.I)
+            if not m_tsec:
                 errors.append(f"[{cid}] anchor_regex /{anchor_re}/ does NOT match section {tsec_id}")
             if re.search(anchor_re, s1_text, re.I):
                 errors.append(
                     f"[{cid}] anchor_regex /{anchor_re}/ ALSO matches Section 1 (risk of premature cut!)"
                 )
+            if m_tsec:
+                pre_chars = sum(len(sec_by_id[k]) for k in sorted(sec_by_id) if k < tsec_id)
+                anchor_char_pos = pre_chars + m_tsec.start()
+                min_fb = int((anchor_char_pos / 14.5) * 1000)
+                fb_ms = int(trig.get("fallback_audible_ms", 0))
+                if fb_ms < min_fb:
+                    errors.append(
+                        f"[{cid}] fallback_audible_ms={fb_ms}ms < min_fb={min_fb}ms for anchor at char {anchor_char_pos}"
+                    )
 
         # 5. M2 spoiler keywords must NOT appear in Section 1 (or before target_section)
         m2 = ev.get("m2_no_spoiler", {})

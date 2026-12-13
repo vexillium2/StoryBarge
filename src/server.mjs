@@ -58,7 +58,7 @@ const server=http.createServer(async(req,res)=>{try{
   const language=data.language??'zh';if(!['zh','en'].includes(language))throw new ApiError('语言参数无效',400);
   if(u.pathname.endsWith('/stream')){
    const rate=Number(data.rate??1);if(!Number.isFinite(rate)||rate<.5||rate>2)throw new ApiError('语速应为 0.5–2',400);
-   const control=new AbortController(),timer=setTimeout(()=>control.abort(new ApiError('流式对话超时',504)),90000);
+   const control=new AbortController(),timer=setTimeout(()=>control.abort(new ApiError('流式对话超时',504)),240000);
    const abort=()=>control.abort(new DOMException('客户端已断开','AbortError'));res.on('close',abort);
    res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Accel-Buffering':'no'});res.flushHeaders();
    const emit=event=>{if(res.destroyed)throw new DOMException('客户端已断开','AbortError');if(res.writableLength>2*1024*1024)throw new ApiError('客户端接收音频过慢');res.write(JSON.stringify(event)+'\n');};

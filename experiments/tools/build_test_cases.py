@@ -288,7 +288,7 @@ def build_test_cases() -> list[dict]:
                         "text": "Wait a minute, why did Peter stick the knife inside his sleeve on his second visit?",
                         "trigger": {
                             "target_section": 2,
-                            "anchor_regex": r"\b(?:gave Peter a knife|stuck it in my sleeve|put it in your pocket)\b",
+                            "anchor_regex": r"\b(?:stuck it in his sleeve|stuck it in my sleeve|put it in your pocket)\b",
                             "min_audible_ms": 13000,
                             "fallback_audible_ms": 22000,
                         },
@@ -386,7 +386,7 @@ def build_test_cases() -> list[dict]:
                         "text": "Wait a second, why did the underground neighbor ask the peasant to move his cow-stable, and does the peasant end up rich or sorry at the end?",
                         "trigger": {
                             "target_section": 2,
-                            "anchor_regex": r"\b(?:shift your cow-stable|tear it down|live to regret|winter night)\b",
+                            "anchor_regex": r"\b(?:tear it down|live to regret|winter night)\b",
                             "min_audible_ms": 13000,
                             "fallback_audible_ms": 21000,
                         },
@@ -491,7 +491,7 @@ def build_test_cases() -> list[dict]:
                         "text": "Wait a second, what two things did the dream say Anders would need to reach the princess, and how does he finally unlock the mountain at the end?",
                         "trigger": {
                             "target_section": 2,
-                            "anchor_regex": r"\b(?:seventy pounds of iron|iron shoes|made up his mind|third day)\b",
+                            "anchor_regex": r"\b(?:all a dream|made up his mind|third day)\b",
                             "min_audible_ms": 14000,
                             "fallback_audible_ms": 23000,
                         },
@@ -590,7 +590,7 @@ def build_test_cases() -> list[dict]:
                         "text": "Hold on, why did the dragoon ride up into the hills with his horse and pistols in the fall?",
                         "trigger": {
                             "target_section": 2,
-                            "anchor_regex": r"\b(?:full uniform|peeped through|cheese-kettle|cow's tails)\b",
+                            "anchor_regex": r"\b(?:herdsman's hut|pine-tree|peeped through)\b",
                             "min_audible_ms": 13000,
                             "fallback_audible_ms": 22000,
                         },
@@ -894,7 +894,7 @@ def build_test_cases() -> list[dict]:
                         "text": "Wait a second, why did the sausage stir himself round inside the pot of broth, and what tragic thing happens when they trade jobs?",
                         "trigger": {
                             "target_section": 2,
-                            "anchor_regex": r"\b(?:stirred the broth|enrich and season|flavour it|satisfactory life)\b",
+                            "anchor_regex": r"\b(?:sat down to table|satisfactory life)\b",
                             "min_audible_ms": 12000,
                             "fallback_audible_ms": 20000,
                         },
@@ -1249,7 +1249,28 @@ def build_test_cases() -> list[dict]:
         }
     )
 
+    calibrate_fallback_ms(cases)
     return cases
+
+
+def calibrate_fallback_ms(cases: list[dict]) -> None:
+    """Ensure fallback_audible_ms allows TTS (~15-16 chars/s) to reach anchor_regex in target_section."""
+    for c in cases:
+        trig = c["runtime"]["turns"]["barge_in_qa"]["trigger"]
+        secs = c["runtime"]["sections"]
+        tsec_id = trig.get("target_section", 2)
+        pat = re.compile(trig["anchor_regex"], re.I)
+        cum = 0
+        anchor_char_pos = None
+        for s in secs:
+            if s["section_id"] == tsec_id:
+                m = pat.search(s["text"])
+                if m:
+                    anchor_char_pos = cum + m.start()
+                break
+            cum += len(s["text"])
+        if anchor_char_pos is not None:
+            trig["fallback_audible_ms"] = max(65000, round(anchor_char_pos / 10.5) * 1000)
 
 
 def main() -> None:

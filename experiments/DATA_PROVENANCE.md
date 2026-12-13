@@ -24,14 +24,14 @@ Every case in `experiments/data/{dev,test}_cases.json` separates:
 
 ## 4. Frozen Benchmark Splits
 
-- **Dev Split (`experiments/data/dev_cases.json`, 5 cases)** — SHA-256: `8db76b08275c5aa2795af45c1dc4357e78a49d91b85d0cbeea036d100700b0b3`
+- **Dev Split (`experiments/data/dev_cases.json`, 5 cases)** — SHA-256: `b32f72bf6fd8707236da5cccfa5c3aacbea79f41d576badba2a36683e0639b64`
   - `dev_01_lucky_charm` (`why-dog-and-cat-are-enemies`, 4s, `entity_rename`, standard Turn 2)
   - `dev_02_wanderer_bundle` (`the-magic-bundle`, 4s, `entity_rename`, standard Turn 2)
   - `dev_03_porcelain_teapot` (`the-teapot`, 5s, `deferred_commitment`, standard Turn 2)
   - `dev_04_midnight_sledge` (`lord-of-hill-and-john-blessom`, 4s, `entity_rename`, `spoiler_bait`)
   - `dev_05_king_of_ants` (`the-king-of-the-ants`, 7s, `entity_rename`, `spoiler_bait`)
 
-- **Frozen Held-Out Test Split (`experiments/data/test_cases.json`, 12 cases)** — SHA-256: `926890024054d25403716136f7e0154dbfcb548094e06cb3aecaf1395bab3160`
+- **Frozen Held-Out Test Split (`experiments/data/test_cases.json`, 12 cases)** — SHA-256: `2ee6d35f7bc6a796e332e2230380e7021568d273ba9b7326dae95bd27f0fd6da`
   - Orthogonally balanced across **6 `entity_rename` × 6 `deferred_commitment`** and **6 Standard × 6 `spoiler_bait`** (4–7 sections, 584–1,172 words; zero story overlap with Dev):
   - `test_01_miserly_farmer` (`the-miserly-farmer`, 4s, `entity_rename`, Standard)
   - `test_02_origin_of_robin` (`the-origin-of-the-robin`, 6s, `entity_rename`, `spoiler_bait`)

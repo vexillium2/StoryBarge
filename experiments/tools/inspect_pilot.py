@@ -81,7 +81,7 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
         "",
         "## 1. Physical & Automated Pre-Screen Summary by Arm",
         "",
-        "| Arm | Episodes | True Barge-In | BC False Barge-In | Stop Latency p50 (ms) | "
+        "| Arm | Completed | True Barge-In | BC False Barge-In | Stop Latency p50 (ms) | "
         "Turn2 TTFA p50 (ms) | Stackable Mean (ASR/LLM/TTS/Buf) | Canceled TTS Mean (ms) | "
         "T1 TTS Util % | Canceled LLM Chars Mean | M2 Regex Clean | M4 Auto Pass |",
         "|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|",
@@ -89,6 +89,7 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
 
     for arm, recs in by_arm.items():
         n = len(recs)
+        completed = sum(1 for r in recs if r.get("status") == "completed")
         barge_ok = sum(1 for r in recs if (r.get("barge_count") or 0) >= 1)
         bc_sent = [r for r in recs if (r.get("timing_meta") or {}).get("backchannel_sent")]
         bc_false = sum(1 for r in bc_sent if (r.get("timing_meta") or {}).get("backchannel_false_barge_in"))
@@ -155,6 +156,8 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
                 continue
             ps = prescreen_record(r, cobj)
             r["_prescreen"] = ps
+            if r.get("status") != "completed":
+                continue
             if ps["m2_auto_clean"]:
                 m2_clean += 1
             if ps["m4_auto_pass"]:
@@ -162,6 +165,7 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
 
         summary[arm] = {
             "episodes": n,
+            "completed": f"{completed}/{n}",
             "true_barge_in": f"{barge_ok}/{n}",
             "backchannel_false_barge_in": f"{bc_false}/{len(bc_sent)}",
             "stop_latency_p50_ms": quantile(stop_ms, 0.5),
@@ -175,7 +179,7 @@ def summarize_pilot(manifest: dict, cases_by_id: dict[str, dict]) -> tuple[dict,
         }
 
         md.append(
-            f"| `{arm}` | {n} | {barge_ok}/{n} | {bc_false}/{len(bc_sent)} | "
+            f"| `{arm}` | {completed}/{n} | {barge_ok}/{n} | {bc_false}/{len(bc_sent)} | "
             f"{summary[arm]['stop_latency_p50_ms'] or 'N/A'} | {summary[arm]['turn2_ttfa_p50_ms'] or 'N/A'} | "
             f"{seg_str} | {canc_tts_mean if canc_tts_mean is not None else 'N/A'} | "
             f"{f'{t1_util_mean}%' if t1_util_mean is not None else 'N/A'} | "

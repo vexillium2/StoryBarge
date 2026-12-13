@@ -117,11 +117,13 @@ node --env-file=.env experiments/tools/run_story_pilot.mjs \
   --arms barge_strong_prompt,c_full,omni_realtime \
   --run-id dev-check
 
-# Held-Out Test run (examples: single arm or subset)
+# Held-Out Test run (with automatic retry on transient ASR errors & --resume checkpointing)
 node --env-file=.env experiments/tools/run_story_pilot.mjs \
   --cases experiments/data/test_cases.json \
   --fixture-dir experiments/fixtures/test-en \
   --arms barge_naive,barge_only,barge_strong_prompt,c_full,c_no_gating,c_no_pacing,omni_realtime \
+  --retries 1 \
+  --resume \
   --run-id test-final-v1
 ```
 

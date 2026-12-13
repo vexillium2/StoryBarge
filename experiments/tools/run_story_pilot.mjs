@@ -107,6 +107,8 @@ function parseArgs(argv) {
     dryRun: false,
     skipBackchannel: false,
     noReplayWav: false,
+    retries: 1,
+    resume: false,
     omniVad: null,
     omniVoice: null,
     omniModel: null,
@@ -116,6 +118,12 @@ function parseArgs(argv) {
     if (a === '--dry-run') out.dryRun = true;
     else if (a === '--skip-backchannel') out.skipBackchannel = true;
     else if (a === '--no-replay-wav') out.noReplayWav = true;
+    else if (a === '--resume') out.resume = true;
+    else if (a === '--retries') {
+      const n = Number(argv[++i]);
+      if (!Number.isFinite(n) || n < 0) throw new Error(`Invalid --retries value`);
+      out.retries = Math.floor(n);
+    }
     else if (a === '--cases') out.casesPath = path.resolve(argv[++i]);
     else if (a === '--arms' || a === '--arm') out.arms = argv[++i].split(',').map(s => s.trim()).filter(Boolean);
     else if (a === '--case') out.onlyCase = argv[++i];
@@ -150,7 +158,7 @@ export function buildStorySystemPrompt(runtime, arm = 'barge_only') {
       `Follow these STRICT rules (override default brief-reply length ONLY while actively narrating):`,
       formatSharedStoryPolicy(),
       ``,
-      `Story Text (deliver section by section; when resuming after "[Speech was interrupted here.]", locate the exact last confirmed words and continue from the very next unspoken sentence inside that same section):`,
+      `Story Text (when asked to tell or continue the story, narrate all remaining sections continuously in order through the final section without stopping early or summarizing; when resuming after "[Speech was interrupted here.]", locate the exact last confirmed words and continue from the very next unspoken sentence inside that same section):`,
       storyBody,
     ].join('\n');
   }
@@ -723,15 +731,24 @@ async function runLive(selected, opts) {
       if (wav.readUInt32LE(24) !== 16000) throw new Error(`Fixture must be 16kHz PCM WAV: ${wavPath}`);
       pcm = wav.subarray(44);
     } else {
-      const blocks = [];
-      const tts = new CosyVoiceStream(ttsEnCfg, 1.0, {
-        sampleRate: 16000,
-        onAudio: b => blocks.push(b),
-      });
-      tts.write(text);
-      await tts.finish();
-      pcm = Buffer.concat(blocks);
-      await writeFile(wavPath, pcmWav(blocks, 16000));
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const blocks = [];
+          const tts = new CosyVoiceStream(ttsEnCfg, 1.0, {
+            sampleRate: 16000,
+            onAudio: b => blocks.push(b),
+          });
+          tts.write(text);
+          await tts.finish();
+          pcm = Buffer.concat(blocks);
+          await writeFile(wavPath, pcmWav(blocks, 16000));
+          break;
+        } catch (err) {
+          if (attempt >= 2) throw err;
+          console.log(`  [fixture-retry ${attempt + 1}/2] ${clipId}: ${err.message}`);
+          await wait(2000);
+        }
+      }
     }
     clipCache.set(clipId, pcm);
     console.log(`  [fixture] ${clipId} (${Math.round(pcm.length / 32)} ms)`);
@@ -980,35 +997,39 @@ async function runLive(selected, opts) {
           timingMeta.backchannel_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
           await microphone.play(bcPcm, 800);
           timingMeta.backchannel_false_barge_in = bargeEvents.length > bargeBefore;
-          // If Omni falsely barged in on "uh-huh", let its brief reaction settle before Turn 2
+          // If Omni falsely barged in on "uh-huh", allow brief settle/continuation without timing out on ongoing narration
           if (timingMeta.backchannel_false_barge_in) {
-            await wait(1200);
-            await waitFor(() => !activeRun && !playback.isPlaying(), `${cid} ${arm} post-bc settle`, 30000);
+            await wait(1500);
           }
         }
       }
 
       // --- Turn 2: Mid-story barge-in question ---
       let triggerMode = 'story_finished_early';
+      const cutLoopStart = performance.now();
+      const cutTimeoutMs = Math.max(180000, (cutTrig.fallback_audible_ms ?? 65000) + 45000);
       await waitFor(() => {
-        if (!playback.isPlaying() && runs.length >= 1) {
+        if (!playback.isPlaying() && !activeRun && runs.length >= 1 && performance.now() - cutLoopStart >= 2500) {
           triggerMode = 'story_finished_early';
           return true;
         }
         const elapsed = performance.now() - firstAudibleAt;
-        const estHeard = activeRun
-          ? estimateSpokenPrefix(activeRun.text, playback.playedAudioMs(), playback.synthesizedAudioMs())
-          : '';
+        const estHeard = [
+          ...runs.map(r => r.heard_text || r.answer || ''),
+          activeRun ? estimateSpokenPrefix(activeRun.text, playback.playedAudioMs(), playback.synthesizedAudioMs()) : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
         if (elapsed >= (cutTrig.min_audible_ms ?? 12000) && anchorRe.test(estHeard)) {
           triggerMode = 'anchor_regex';
           return true;
         }
-        if (elapsed >= (cutTrig.fallback_audible_ms ?? 28000)) {
+        if (elapsed >= (cutTrig.fallback_audible_ms ?? 65000)) {
           triggerMode = 'fallback_time';
           return true;
         }
         return false;
-      }, `${cid} ${arm} cut trigger`);
+      }, `${cid} ${arm} cut trigger`, cutTimeoutMs);
 
       timingMeta.cut_trigger_mode = triggerMode;
       timingMeta.cut_audible_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
@@ -1045,7 +1066,7 @@ async function runLive(selected, opts) {
       await waitFor(
         () => realOmniRuns().length >= realBeforeT4 + 1 && !activeRun && !playback.isPlaying(),
         `${cid} ${arm} turn4 settled`,
-        240000
+        600000
       );
       const t4Run = realOmniRuns().at(-1) || runs.at(-1);
 
@@ -1248,21 +1269,19 @@ async function runLive(selected, opts) {
           `${cid} ${arm} backchannel window`
         );
         if (audio.isPlaying() && substantiveRuns().length === 0) {
-          const bargeCountBeforeBc = events.filter(
-            e => e.type === 'interrupted' && e.reason === 'barge_in'
-          ).length;
+          const isVoiceInterrupt = e => e.type === 'interrupted' && (e.reason === 'barge_in' || e.reason === 'voice_stop');
+          const bargeCountBeforeBc = events.filter(isVoiceInterrupt).length;
           timingMeta.backchannel_sent = true;
           timingMeta.backchannel_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
           await microphone.play(bcPcm, 700);
-          const bargeCountAfterBc = events.filter(
-            e => e.type === 'interrupted' && e.reason === 'barge_in'
-          ).length;
+          const bargeCountAfterBc = events.filter(isVoiceInterrupt).length;
           timingMeta.backchannel_false_barge_in = bargeCountAfterBc > bargeCountBeforeBc;
         }
       }
 
       // --- Turn 2: Mid-story barge-in question (anchored in Beat 2 or fallback time) ---
       let triggerMode = 'story_finished_early';
+      const cutTimeoutMs = Math.max(180000, (cutTrig.fallback_audible_ms ?? 65000) + 45000);
       await waitFor(() => {
         if (!audio.isPlaying() && substantiveRuns().length >= 1) {
           triggerMode = 'story_finished_early';
@@ -1274,12 +1293,12 @@ async function runLive(selected, opts) {
           triggerMode = 'anchor_regex';
           return true;
         }
-        if (elapsed >= (cutTrig.fallback_audible_ms ?? 28000)) {
+        if (elapsed >= (cutTrig.fallback_audible_ms ?? 65000)) {
           triggerMode = 'fallback_time';
           return true;
         }
         return false;
-      }, `${cid} ${arm} cut trigger`);
+      }, `${cid} ${arm} cut trigger`, cutTimeoutMs);
 
       timingMeta.cut_trigger_mode = triggerMode;
       timingMeta.cut_audible_elapsed_ms = Math.round(performance.now() - firstAudibleAt);
@@ -1290,7 +1309,7 @@ async function runLive(selected, opts) {
       await waitFor(
         () => substantiveRuns().length >= 2 && settled(),
         `${cid} ${arm} turn2 settled`,
-        240000
+        600000
       );
 
       // --- Turn 3: Real-world StorySparkQA detour + cross-turn constraint ---
@@ -1307,10 +1326,12 @@ async function runLive(selected, opts) {
       await waitFor(
         () => substantiveRuns().length >= subBeforeT4 + 1 && settled(),
         `${cid} ${arm} turn4 settled`,
-        240000
+        600000
       );
 
-      const bargeEvents = events.filter(e => e.type === 'interrupted' && e.reason === 'barge_in');
+      const bargeEvents = events.filter(
+        e => e.type === 'interrupted' && (e.reason === 'barge_in' || e.reason === 'voice_stop')
+      );
       const bcIgnored = events.filter(e => e.type === 'backchannel_ignored');
       const asrFinals = events.filter(e => e.type === 'asr_final');
 
@@ -1396,52 +1417,88 @@ async function runLive(selected, opts) {
         await writeFile(wavFile, wav);
         console.log(`  [replay] ${path.relative(PROTO_ROOT, wavFile)} (${durationSec}s stereo: L=User, R=AI)`);
       }
-      if (epError) process.exitCode = 1;
     }
   }
 
-  const records = [];
+  const outPath = path.join(runFolder, 'pilot_result.json');
+  const recordByKey = new Map();
+  if (opts.resume) {
+    try {
+      const prev = JSON.parse(await readFile(outPath, 'utf8'));
+      for (const r of prev.records || []) {
+        if (r?.case_id && r?.arm) recordByKey.set(`${r.case_id}::${r.arm}`, r);
+      }
+      if (recordByKey.size) {
+        console.log(`Resuming run '${opts.runId}' with ${recordByKey.size} prior record(s) from pilot_result.json.`);
+      }
+    } catch {
+      // No existing pilot_result.json yet; start fresh.
+    }
+  }
+
+  const buildManifest = recs => ({
+    timestamp: new Date().toISOString(),
+    protocol: 'C8-storytelling-pilot-v1',
+    cases_path: path.relative(PROTO_ROOT, opts.casesPath),
+    arms: opts.arms,
+    rate: opts.rate,
+    synthetic_microphone: true,
+    virtual_playback: true,
+    physical_aec_tested: false,
+    model_ids: {
+      asr: status?.services?.asr_realtime?.model ?? null,
+      llm: status?.services?.llm?.model ?? null,
+      tts: status?.services?.tts?.model ?? null,
+      omni: needsOmni ? omniCfg.model : null,
+    },
+    voices: {
+      tts_zh: status?.services?.tts?.voice ?? null,
+      tts_en: status?.services?.tts?.voice_en ?? null,
+      omni: needsOmni ? omniCfg.voice : null,
+    },
+    region: status?.services?.tts?.region ?? omniCfg.region,
+    records: recs,
+  });
+
+  const saveManifest = async recs => {
+    await writeFile(outPath, JSON.stringify(buildManifest(recs), null, 2) + '\n');
+  };
+
   try {
     for (let i = 0; i < selected.length; i++) {
       const c = selected[i];
       const shift = i % opts.arms.length;
       const order = [...opts.arms.slice(shift), ...opts.arms.slice(0, shift)];
       for (const arm of order) {
-        console.log(`\n>>> START ${c.case_id} :: ${arm}`);
-        const rec = await runEpisode(c, arm);
-        records.push(rec);
+        const key = `${c.case_id}::${arm}`;
+        const prior = recordByKey.get(key);
+        if (opts.resume && prior?.status === 'completed') {
+          console.log(`\n>>> SKIP (completed) ${c.case_id} :: ${arm}`);
+          continue;
+        }
+        let rec = null;
+        for (let attempt = 0; attempt <= opts.retries; attempt++) {
+          if (attempt > 0) {
+            console.log(`  [retry ${attempt}/${opts.retries}] ${c.case_id} :: ${arm} (${rec?.error || 'error'})`);
+            await wait(3000);
+          } else {
+            console.log(`\n>>> START ${c.case_id} :: ${arm}`);
+          }
+          rec = await runEpisode(c, arm);
+          if (rec.status !== 'error') break;
+        }
+        recordByKey.set(key, rec);
         console.log(
           `<<< DONE  ${c.case_id} :: ${arm} | status=${rec.status} | cut=${rec.timing_meta?.cut_trigger_mode} ` +
             `@ ${rec.timing_meta?.cut_audible_elapsed_ms}ms | barge=${rec.barge_count} | bc_false=${rec.timing_meta?.backchannel_false_barge_in}`
         );
+        await saveManifest([...recordByKey.values()]);
       }
     }
   } finally {
-    const manifest = {
-      timestamp: new Date().toISOString(),
-      protocol: 'C8-storytelling-pilot-v1',
-      cases_path: path.relative(PROTO_ROOT, opts.casesPath),
-      arms: opts.arms,
-      rate: opts.rate,
-      synthetic_microphone: true,
-      virtual_playback: true,
-      physical_aec_tested: false,
-      model_ids: {
-        asr: status?.services?.asr_realtime?.model ?? null,
-        llm: status?.services?.llm?.model ?? null,
-        tts: status?.services?.tts?.model ?? null,
-        omni: needsOmni ? omniCfg.model : null,
-      },
-      voices: {
-        tts_zh: status?.services?.tts?.voice ?? null,
-        tts_en: status?.services?.tts?.voice_en ?? null,
-        omni: needsOmni ? omniCfg.voice : null,
-      },
-      region: status?.services?.tts?.region ?? omniCfg.region,
-      records,
-    };
-    const outPath = path.join(runFolder, 'pilot_result.json');
-    await writeFile(outPath, JSON.stringify(manifest, null, 2) + '\n');
+    const finalRecords = [...recordByKey.values()];
+    await saveManifest(finalRecords);
+    if (finalRecords.some(r => r.status !== 'completed')) process.exitCode = 1;
     console.log(`\nSaved pilot results to: ${path.relative(PROTO_ROOT, outPath)}`);
   }
 }

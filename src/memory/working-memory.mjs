@@ -239,10 +239,10 @@ export function extractConstraintsDeterministic(utterance, {knownEntities = [], 
     });
   }
 
-  // 3. Deferred end-of-delivery commitments (also tolerates minor ASR noise like "right up to you finish")
+  // 3. Deferred end-of-delivery commitments (also tolerates minor ASR word dropouts / sentence splits)
   const deferMatch =
     text.match(
-      /\b(?:(?:right\s+)?(?:after|once|when)\s+(?:you\s+)?(?:finish|are done|complete|end)|when the (?:whole )?story is over|at the end of the story|right up to you\.?\s*finish)[^.?!]{0,80}[,.]?\s*(?:please\s+)?([^.?!]{6,160})/i
+      /\b(?:(?:right\s+)?(?:after|once|when)\s+(?:you\s+)?(?:finish|are done|complete|end)|when the (?:whole\s+)?story(?:\s+is)?\s+over|at the (?:very\s+)?end(?:\s+of the story)?|right up to you\.?\s*finish)[^?!\n]{0,80}[,.!\n]*\s*(?:please\s+)?([^?!]{6,180})/i
     ) ||
     text.match(
       /\bplease\s+end\s+by\s+([^.?!]{6,160})/i

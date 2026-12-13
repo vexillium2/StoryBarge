@@ -41,7 +41,7 @@ export class CosyVoiceStream{
   const fail=error=>this.fail(error);
   this.abort=()=>fail(signal.reason||new DOMException('已取消','AbortError'));
   this.cleanup=()=>{clearTimeout(this.timer);signal?.removeEventListener('abort',this.abort);};
-  this.timer=setTimeout(()=>fail(new ApiError('流式 TTS 超时',504)),60000);
+  this.timer=setTimeout(()=>fail(new ApiError('流式 TTS 超时',504)),180000);
   this.ws.on('open',()=>this.command('run-task',{task_group:'audio',task:'tts',function:'SpeechSynthesizer',model:c.model,parameters:{text_type:'PlainText',voice:c.voice,format:'pcm',sample_rate:sampleRate,volume:50,rate,pitch:1,seed:0,enable_ssml:false},input:{}}));
   this.ws.on('message',(bytes,binary)=>{
    if(this.settled)return;

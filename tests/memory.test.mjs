@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {existsSync, readFileSync} from 'node:fs';
 import {
   ContentLedger,
   splitSentences,
@@ -609,5 +610,40 @@ test('shared storytelling policy is identical across B1+ (barge_strong_prompt) a
   );
   for (const line of SHARED_STORY_POLICY_LINES) {
     assert.ok(b1PlusPrompt.includes(line) && t2.messages[0].content.includes(line));
+  }
+});
+
+test('extractConstraintsDeterministic handles ASR word dropouts and covers all Dev + Frozen Test cases', () => {
+  const asrDroppedIs = extractConstraintsDeterministic(
+    'When the whole story over at the very end, please ask me one short reflection question about what happened to the teapot.',
+    {turn: 3}
+  );
+  assert.equal(asrDroppedIs.length, 1);
+  assert.equal(asrDroppedIs[0].kind, 'deferred_commitment');
+  assert.ok(/reflection question/i.test(asrDroppedIs[0].instruction));
+
+  const asrNewlineSplit = extractConstraintsDeterministic(
+    'Also, when the whole story is over at the very end.\nPlease ask me one short reflection question.',
+    {turn: 3}
+  );
+  assert.equal(asrNewlineSplit.length, 1);
+  assert.equal(asrNewlineSplit[0].kind, 'deferred_commitment');
+
+  for (const rel of ['experiments/data/dev_cases.json', 'experiments/data/test_cases.json']) {
+    const abs = new URL(`../${rel}`, import.meta.url);
+    if (!existsSync(abs)) continue;
+    const cases = JSON.parse(readFileSync(abs, 'utf8'));
+    for (const c of cases) {
+      const m4Type = c.eval_sealed.m4_constraint.type;
+      const expectedKind = m4Type === 'entity_rename' ? 'entity_override' : 'deferred_commitment';
+      const found = extractConstraintsDeterministic(c.runtime.turns.detour_and_constraint.text, {
+        knownEntities: c.runtime.story_entities,
+        turn: 3,
+      });
+      assert.ok(
+        found.some(item => item.kind === expectedKind),
+        `${c.case_id} failed to extract ${expectedKind}`
+      );
+    }
   }
 });
