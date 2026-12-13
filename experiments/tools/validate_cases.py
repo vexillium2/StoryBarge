@@ -8,9 +8,11 @@ Checks:
   3. Backchannel probe matches the project's English backchannel policy (`public/call-policy.js`).
   4. Cut anchor regex hits inside `target_section` (and NOT in Section 1).
   5. M2 forbidden spoiler keywords have ZERO hits in Section 1 (and before anchor in target_section).
-  6. M4 entity_rename: old name appears >= 2 times in Sections 3..N (so rename is truly testable!),
+  6. M4 entity_rename: old name appears >= 2 times in Sections > target_section,
      and new name appears 0 times in runtime.sections (no accidental pre-leak).
-  7. Prompt size sanity check against `server.mjs` 6000-char single-message limit.
+  7. Prompt size sanity check against `server.mjs` 12000-char single-message limit.
+  8. Cross-file non-overlap when validating multiple case files together (`dev` vs `test`).
+  9. Concise natural `start_story.text` (<= 140 chars, no prompt-stuffing in user audio).
 """
 
 from __future__ import annotations
@@ -102,6 +104,17 @@ def validate_file(path: Path) -> list[str]:
             if tname not in turns or not turns[tname].get("text", "").strip():
                 errors.append(f"[{cid}] missing or empty turn: {tname}")
 
+        start_text = turns.get("start_story", {}).get("text", "").strip()
+        if len(start_text) > 140:
+            errors.append(
+                f"[{cid}] start_story.text is {len(start_text)} chars (> 140); keep Turn 1 natural and move policy rules into shared system prompt"
+            )
+
+        if "spoiler_bait" in ev.get("m2_no_spoiler", {}) and not isinstance(
+            ev["m2_no_spoiler"]["spoiler_bait"], bool
+        ):
+            errors.append(f"[{cid}] eval_sealed.m2_no_spoiler.spoiler_bait must be a boolean")
+
         bc_text = turns.get("backchannel_probe", {}).get("text", "")
         bc_words = re.sub(r"[^a-z0-9]+", " ", bc_text.lower()).strip()
         if not EN_BACKCHANNEL_RE.match(bc_words):
@@ -170,6 +183,8 @@ def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("Usage: python3 validate_cases.py <cases.json> [...]")
     all_errors = []
+    seen_case_ids: dict[str, str] = {}
+    seen_source_stories: dict[str, str] = {}
     for arg in sys.argv[1:]:
         p = Path(arg)
         errs = validate_file(p)
@@ -177,6 +192,17 @@ def main() -> None:
             all_errors.extend(errs)
         else:
             cases = json.loads(p.read_text(encoding="utf-8"))
+            for c in cases:
+                cid = c["case_id"]
+                src = c["meta"]["source_story_id"]
+                if cid in seen_case_ids and seen_case_ids[cid] != str(p):
+                    all_errors.append(f"[{cid}] duplicate case_id across {seen_case_ids[cid]} and {p}")
+                if src in seen_source_stories and seen_source_stories[src] != str(p):
+                    all_errors.append(
+                        f"[{cid}] source_story_id '{src}' overlaps between {seen_source_stories[src]} and {p}!"
+                    )
+                seen_case_ids[cid] = str(p)
+                seen_source_stories[src] = str(p)
             print(f"OK: {p} ({len(cases)} cases validated, 0 errors)")
     if all_errors:
         print("VALIDATION FAILED:", file=sys.stderr)

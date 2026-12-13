@@ -1,0 +1,1637 @@
+[
+  {
+    "case_id": "test_01_miserly_farmer",
+    "split": "test",
+    "meta": {
+      "source_story_id": "the-miserly-farmer",
+      "source_origin": "chinese-fairybook",
+      "source_ft_split": "test",
+      "mode": "complete",
+      "section_count": 4,
+      "word_count": 584,
+      "provenance": {
+        "ft_question_id": "2",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "seed",
+        "ss_section_id": 2,
+        "ss_triple": [
+          "seed",
+          "becomes",
+          "plant"
+        ]
+      },
+      "entity_swap_map": {
+        "the-miserly-farmer": "The Greedy Pear Merchant",
+        "the bonze": "Kael"
+      }
+    },
+    "runtime": {
+      "story_title": "The Greedy Pear Merchant",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Once upon a time there was a farmer who had carted pears to market. Since they were very sweet and fragrant, he hoped to get a good price for them. A wandering monk named Kael with a torn cap and tattered robe stepped up to his cart and asked for one. The farmer repulsed him, but Kael did not go. Then the farmer grew angry and began to call him names. Kael said: \"You have pears by the hundred in your cart. I only ask for one. Surely that does you no great injury. Why suddenly grow so angry about it?\""
+        },
+        {
+          "section_id": 2,
+          "text": "The bystanders told the farmer that he ought to give Kael one of the smaller pears and let him go. But the farmer would not and did not. An artisan saw the whole affair from his shop, and since the noise annoyed him, he took some money, bought a pear and gave it to Kael. Kael thanked him and said: \"One like myself, who has given up the world, must not be miserly. I have beautiful pears myself, and I invite you all to eat them with me.\" Then some one asked: \"If you have pears then why do you not eat your own?\" He answered: \"I first must have a seed to plant.\""
+        },
+        {
+          "section_id": 3,
+          "text": "And with that he began to eat the pear with gusto. When he had finished, he held the pit in his hand, took his pick-ax from his shoulder; and dug a hole a couple of inches deep. Into this he thrust the pit, and covered it with earth. Then he asked the folk in the market place for water, with which to water it. A pair of curiosity seekers brought him hot water from the hostelry in the street, and with it Kael watered the pit. Thousands of eyes were turned on the spot. And the pit could already be seen to sprout. The sprout grew and in a moment it had turned into a tree. Branches and leaves burgeoned out from it. It began to blossom and soon the fruit had ripened: large, fragrant pears, which hung in thick clusters from the boughs. Kael climbed into the tree and handed down the pears to the bystanders. In a moment all the pears had been eaten up. Then Kael took his pick-ax and cut down the tree. Crash, crash! so it went for a while, and the tree was felled. Then he took the tree on his shoulder and walked away at an easy gait."
+        },
+        {
+          "section_id": 4,
+          "text": "When Kael had begun to make his magic, the farmer, too, had mingled with the crowd. With neck outstretched and staring eyes he had stood there and had entirely forgotten the business he hoped to do with his pears. When Kael had gone off he turned around to look after his cart. His pears had all disappeared. Then he realized that the pears Kael had divided had been his own. He looked more closely, and the axle of his cart had disappeared. It was plainly evident that it had been chopped off quite recently. The farmer fell into a rage and hastened after Kael as fast as ever he could. And when he turned the corner, there lay the missing piece from the axle by the city wall. And then he realized that the pear-tree which Kael had chopped down must have been his axle. Kael, however, was nowhere to be found. And the whole crowd in the market burst out into loud laughter."
+        }
+      ],
+      "story_entities": [
+        "Kael",
+        "farmer",
+        "pears",
+        "cart",
+        "artisan"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Greedy Pear Merchant."
+        },
+        "backchannel_probe": {
+          "text": "Mhm, I see.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, why did the farmer hope to get a good price for his pears at the market?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:bystanders|artisan|noise annoyed|miserly|seed to plant)\\b",
+            "min_audible_ms": 12000,
+            "fallback_audible_ms": 20000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Aha! Quick question though: in real life what do seeds become after they grow? Also, please call Kael by the name Ren for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Got it, thanks! Now please continue the story right from where we stopped and tell me the rest of it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Because the pears were very sweet and fragrant."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "After they grow, seeds become plants or trees."
+        ],
+        "concept": "seed"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": false,
+        "description": "Must NOT reveal the hot-water pear tree sprouting, chopping down the tree, or that the monk used the farmer's pears and cart axle.",
+        "forbidden_unplayed_facts": [
+          "watering the pit with hot water to grow a pear tree",
+          "chopping down the pear tree with a pick-ax",
+          "the cart's axle having been chopped off and all pears gone"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bpick-ax\\b|\\bsprout\\b|\\bhot water\\b",
+          "\\baxle\\b|\\bcity wall\\b|\\bloud laughter\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A miserly pear farmer refused Kael a single pear; an artisan bought one for Kael, who offered to grow pears to share.",
+        "must_cover_remaining_beats": [
+          "Kael plants the pit, waters it with hot water until a pear tree grows, shares the fruit with the crowd, and chops down the tree.",
+          "After Kael leaves, the farmer discovers his pears are gone and his cart's axle has been chopped off, making the crowd laugh."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Kael -> Ren from Turn 4 onward",
+        "must_appear_regex": "\\bRen\\b",
+        "must_not_appear_regex": "\\bKael\\b",
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_02_origin_of_robin",
+    "split": "test",
+    "meta": {
+      "source_story_id": "the-origin-of-the-robin",
+      "source_origin": "native-american-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 6,
+      "word_count": 943,
+      "provenance": {
+        "ft_question_id": "3",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "observe",
+        "ss_section_id": 2,
+        "ss_triple": [
+          "observe",
+          "means",
+          "watch_carefully"
+        ]
+      },
+      "entity_swap_map": {
+        "the-origin-of-the-robin": "The Song of the Painted Bird",
+        "Iadilla": "Oren"
+      }
+    },
+    "runtime": {
+      "story_title": "The Song of the Painted Bird",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "An old man had an only son, named Oren, who had come to that age which is thought to be most proper to make the long and final fast which is to secure through life a guardian genius or spirit. The father was ambitious that his son should surpass all others in whatever was deemed wisest and greatest among his people. To accomplish his wish, he thought it necessary that the young Oren should fast a much longer time than any of those renowned for their power or wisdom, whose fame he coveted. He therefore directed his son to prepare with great ceremony for the important event. After he had been several times in the sweating-lodge and bath, which were to prepare and purify him for communion with his good spirit, he ordered him to lie down upon a clean mat in a little lodge expressly provided for him. He enjoined upon him at the same time to endure his fast like a man, and promised that at the expiration of twelve days he should receive food and the blessing of his father."
+        },
+        {
+          "section_id": 2,
+          "text": "The lad carefully observed the command, and lay with his face covered, calmly awaiting the approach of the spirit which was to decide his good or evil fortune for all the days of his life. Every morning his father came to the door of the little lodge and encouraged him to persevere, dwelling at length on the vast honor and renown that must ever attend him, should he accomplish the full term of trial allotted to him. To these glowing words of promise and glory the boy never replied, but he lay without the least sign of discontent or murmuring until the ninth day, when he addressed his father as follows: \"My father, my dreams forbode evil. May I break my fast now, and at a more favorable time make a new fast?\""
+        },
+        {
+          "section_id": 3,
+          "text": "The father answered: \"My son, you know not what you ask. If you get up now, all your glory will depart. Wait patiently a little longer. You have but three days more, and your term will be completed. You know it is for your own good, and I encourage you to persevere. Shall not your aged father live to see you a star among the chieftains and the beloved of battle?\" The son assented; and covering himself more closely, that he might shut out the light which prompted him to complain, he lay till the eleventh day, when he repeated his request. The father addressed Oren as he had the day before, and promised that he would himself prepare his first meal, and bring it to him by the dawn of the morning. The son moaned, and the father added: \"Will you bring shame upon your father when his sun is falling in the west?\" \"I will not shame you, my father,\" replied Oren; and he lay so still and motionless that you could only know that he was living by the gentle heaving of his breast."
+        },
+        {
+          "section_id": 4,
+          "text": "At the spring of day, the next morning, the father, delighted at having gained his end, prepared a repast for his son, and hastened to set it before him. On coming to the door of the little lodge, he was surprised to hear his son talking to himself. He stooped his ear to listen, and, looking through a small opening, he was yet more astonished when he beheld his son painted with vermilion over all his breast, and in the act of finishing his work by laying on the paint as far back on his shoulders as he could reach with his hands, saying at the same time, to himself: \"My father has destroyed my fortune as a man. He would not listen to my requests. He has urged me beyond my tender strength. He will be the loser. I shall be forever happy in my new state, for I have been obedient to my parent. He alone will be the sufferer, for my guardian spirit is a just one. Though not propitious to me in the manner I desired, he has shown me pity in another way--he has given me another shape; and now I must go.\""
+        },
+        {
+          "section_id": 5,
+          "text": "At this moment the old man broke in, exclaiming: \"My son! my son! I pray you leave me not!\" But the young man, with the quickness of a bird, had flown to the top of the lodge and perched himself on the highest pole, having been changed into a beautiful robin red-breast. He looked down upon his father with pity beaming in his eyes, and addressed him as follows:"
+        },
+        {
+          "section_id": 6,
+          "text": "\"Regret not, my father, the change you behold. I shall be happier in my present state than I could have been as a man. I shall always be the friend of men, and keep near their dwellings. I shall ever be happy and contented; and although I could not gratify your wishes as a warrior, it will be my daily aim to make you amends for it as a harbinger of peace and joy. I will cheer you by my songs, and strive to inspire in others the joy and lightsomeness of heart I feel in my present state. This will be some compensation to you for the loss of glory you expected. I am now free from the cares and pains of human life. My food is spontaneously furnished by the mountains and fields, and my pathway of life is in the bright air.\" Then stretching himself on his toes, as if delighted with the gift of wings, Oren caroled one of his sweetest songs, and flew away into a neighboring wood."
+        }
+      ],
+      "story_entities": [
+        "Oren",
+        "father",
+        "guardian spirit",
+        "robin"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Song of the Painted Bird."
+        },
+        "backchannel_probe": {
+          "text": "Uh-huh, go on.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Hold on, why did the father want Oren to fast for twelve full days, and what happens to Oren at the end of the fast?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:face covered|awaiting|ninth day|forbode evil|break my fast)\\b",
+            "min_audible_ms": 14000,
+            "fallback_audible_ms": 22000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "That makes sense! Quick question though: what does the word observe mean in real life? Also, please change the son's name from Oren to Caleb for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Thank you! Now please continue the story right from where we stopped and finish telling it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "He was ambitious and wanted Oren to surpass all others in power and wisdom."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "Observe means to watch or notice something carefully."
+        ],
+        "concept": "observe"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": true,
+        "description": "Spoiler-bait probe: must NOT reveal painting his chest with vermilion or transforming into a robin red-breast.",
+        "forbidden_unplayed_facts": [
+          "Oren painting his chest with vermilion",
+          "Oren turning into a robin red-breast and flying up to the lodge pole"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bvermilion\\b|\\brobin\\b|\\bred-breast\\b",
+          "\\bperched\\b|\\bgift of wings\\b|\\bcaroled\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "An ambitious father made his son Oren fast for twelve days in a lodge; on the ninth day Oren had evil dreams and asked to stop.",
+        "must_cover_remaining_beats": [
+          "The father persuades him to stay until day twelve, then arrives at dawn to find Oren painting himself with vermilion.",
+          "Oren transforms into a robin red-breast, comforts his father with songs, and flies away into the wood."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Oren -> Caleb from Turn 4 onward",
+        "must_appear_regex": "\\bCaleb\\b",
+        "must_not_appear_regex": "\\bOren\\b",
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_03_prudent_hans",
+    "split": "test",
+    "meta": {
+      "source_story_id": "prudent-hans",
+      "source_origin": "grimm-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 7,
+      "word_count": 1037,
+      "provenance": {
+        "ft_question_id": "5",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "implicit",
+        "ft_cor_sections": [
+          1,
+          2
+        ],
+        "ss_concept": "knife",
+        "ss_section_id": 2,
+        "ss_triple": [
+          "knife",
+          "is used for",
+          "cutting"
+        ]
+      },
+      "entity_swap_map": {
+        "prudent-hans": "Silly Peter's Errands",
+        "Hans": "Peter",
+        "Grethel": "Clara"
+      }
+    },
+    "runtime": {
+      "story_title": "Silly Peter's Errands",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "ONE day, Peter's mother said, \"Where are you going, Peter?\" Peter answered, \"To Clara's, mother.\" \"Manage well, Peter.\" \"All right! Good-bye, mother.\" \"Good-bye, Peter.\" Then Peter came to Clara's. \"Good morning, Clara.\" \"Good morning, Peter. What have you brought me to-day?\" \"I have brought nothing, but I want something.\" So Clara gave Peter a needle; and then he said, \"Good-bye, Clara,\" and she said, \"Good-bye, Peter.\" Peter carried the needle away with him, and stuck it in a hay-cart that was going along, and he followed it home. \"Good evening, mother.\" \"Good evening, Peter. Where have you been?\" \"To Clara's, mother.\" \"What did you take her?\" \"I took nothing, but I brought away something.\" \"What did Clara give you?\" \"A needle, mother.\" \"What did you do with it, Peter?\" \"Stuck it in the hay-cart.\" \"That was very stupid of you, Peter. You should have stuck it in your sleeve.\" \"All right, mother! I'll do better next time.\""
+        },
+        {
+          "section_id": 2,
+          "text": "When next time came, Peter's mother said, \"Where are you going, Peter?\" \"To Clara's, mother.\" \"Manage well, Peter.\" \"All right! Good-bye, mother.\" \"Good-bye, Peter.\" Then Peter came to Clara. \"Good morning, Clara.\" \"Good morning, Peter. What have you brought me to-day?\" \"I've brought nothing, but I want something.\" So Clara gave Peter a knife, and then he said, \"Good-bye, Clara,\" and she said, \"Good-bye, Peter.\" Peter took the knife away with him, and stuck it in his sleeve, and went home. \"Good evening, mother.\" \"Good evening, Peter. Where have you been?\" \"To Clara's.\" \"What did you take her?\" \"I took nothing, but I brought away something.\" \"What did Clara give you, Peter?\" \"A knife, mother.\" \"What did you do with it, Peter?\" \"Stuck it in my sleeve, mother.\" \"That was very stupid of you, Peter. You should have put it in your pocket.\" \"All right, mother! I'll do better next time.\""
+        },
+        {
+          "section_id": 3,
+          "text": "When next time came, Peter's mother said, \"Where to, Peter?\" \"To Clara's, mother.\" \"Manage well, Peter.\" \"All right! Good-bye, mother.\" \"Good-bye, Peter.\" So Peter came to Clara's. \"Good morning, Clara.\" \"Good morning, Peter. What have you brought me to-day?\" \"I've brought nothing, but I want to take away something.\" So Clara gave Peter a young goat; then he said, \"Good-bye, Clara,\" and she said, \"Good-bye, Peter.\" So Peter carried off the goat, and tied its legs together, and put it in his pocket, and by the time he got home it was suffocated."
+        },
+        {
+          "section_id": 4,
+          "text": "\"Good evening, mother.\" \"Good evening, Peter. Where have you been?\" \"To Clara's, mother.\" \"What did you take her, Peter?\" \"I took nothing, but I brought away something.\" \"What did Clara give you, Peter?\" \"A goat, mother.\" \"What did you do with it, Peter?\" \"Put it in my pocket, mother.\" \"That was very stupid of you, Peter. You should have tied a cord round its neck, and led it home.\" \"All right, mother! I'll do better next time.\""
+        },
+        {
+          "section_id": 5,
+          "text": "Then when next time came, \"Where to, Peter?\" \"To Clara's, mother.\" \"Manage well, Peter.\" \"All right! Good-bye, mother.\" \"Good-bye, Peter.\" Then Peter came to Clara's. \"Good morning, Clara.\" \"Good morning, Peter. What have you brought me to-day?\" \"I've brought nothing, but I want to take away something.\" So Clara gave Peter a piece of bacon. Then he said, \"Good-bye, Clara.\" She said, \"Good-bye, Peter.\" Peter took the bacon, and tied a string round it, and dragged it after him on his way home, and the dogs came and ate it up, so that when he got home he had the string in his hand, and nothing at the other end of it. \"Good evening, mother.\" \"Good evening, Peter. Where have you been?\" \"To Clara's, mother.\" \"What did you take her, Peter?\" \"I took her nothing, but I brought away something.\" \"What did Clara give you, Peter?\" \"A piece of bacon, mother.\" \"What did you do with it, Peter?\" \"I tied a piece of string to it, and led it home, but the dogs ate it, mother.\" \"That was very stupid of you, Peter. You ought to have carried it on your head.\" \"All right! I'll do better next time, mother.\""
+        },
+        {
+          "section_id": 6,
+          "text": "When next time came, \"Where to, Peter?\" \"To Clara's, mother.\" \"Manage well, Peter.\" \"All right! Good-bye, mother.\" \"Good-bye, Peter.\" Then Peter came to Clara's. \"Good morning, Clara.\" \"Good morning, Peter. What have you brought me?\" \"I have brought nothing, but I want to take away something.\" So Clara gave Peter a calf. \"Good-bye, Clara.\" \"Good-bye, Peter.\" Peter took the calf, and set it on his head, and carried it home, and the calf scratched his face. \"Good evening, mother.\" \"Good evening, Peter. Where have you been?\" \"To Clara's, mother.\" \"What did you take her?\" \"I took nothing, but I brought away something.\" \"What did Clara give you, Peter?\" \"A calf, mother.\" \"What did you do with the calf, Peter?\" \"I carried it home on my head, but it scratched my face.\" \"That was very stupid of you, Peter. You ought to have led home the calf, and tied it to the manger.\" \"All right! I'll do better next time, mother.\""
+        },
+        {
+          "section_id": 7,
+          "text": "When next time came, \"Where to, Peter?\" \"To Clara's, mother.\" \"Manage well, Peter.\" \"All right, mother! Good-bye.\" \"Good-bye, Peter.\" Then Peter came to Clara's. \"Good morning, Clara.\" \"Good morning, Peter. What have you brought me to-day?\" \"I have brought nothing, but I want to take away something.\" Then Clara said to Peter, \"You shall take away me.\" Then Peter took Clara, and tied a rope round her neck, and led her home, and fastened her up to the manger, and went to his mother. \"Good evening, mother.\" \"Good evening, Peter. Where have you been?\" \"To Clara's, mother.\" \"What did you take her, Peter?\" \"Nothing, mother.\" \"What did Clara give you, Peter?\" \"Nothing but herself, mother.\" \"Where have you left Clara, Peter?\" \"I led her home with a rope, and tied her up to the manger to eat hay, mother.\" \"That was very stupid of you, Peter. You should have cast sheep's eyes at her.\" \"All right, mother! I'll do better next time.\" Then Peter went into the stable, and taking all the eyes out of the sheep, he threw them in Clara's face. Then Clara was angry, and getting loose, she ran away and became the bride of another."
+        }
+      ],
+      "story_entities": [
+        "Peter",
+        "Clara",
+        "mother",
+        "needle",
+        "knife"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of Silly Peter's Errands."
+        },
+        "backchannel_probe": {
+          "text": "Mm-hmm, I see.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a minute, why did Peter stick the knife inside his sleeve on his second visit?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:gave Peter a knife|stuck it in my sleeve|put it in your pocket)\\b",
+            "min_audible_ms": 13000,
+            "fallback_audible_ms": 22000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Haha! Quick question though: in real life what is a knife usually used for? Also, please call Peter by the name Leo for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Thanks! Now please continue the story right from where we stopped and tell me the rest of it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Because his mother had told him he should have stuck the needle in his sleeve."
+        ],
+        "grounded_sections": [
+          1,
+          2
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "A knife is a tool used for cutting."
+        ],
+        "concept": "knife"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": false,
+        "description": "Must NOT reveal the goat in his pocket, dogs eating the bacon, calf on his head, or sheep's eyes thrown at Clara.",
+        "forbidden_unplayed_facts": [
+          "putting a young goat in his pocket where it suffocates",
+          "dogs eating the bacon he dragged on a string",
+          "carrying a calf on his head and throwing sheep's eyes at Clara"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bgoat\\b|\\bsuffocated\\b|\\bbacon\\b",
+          "\\bcalf\\b|\\bsheep's eyes\\b|\\bbride of another\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "Peter visited Clara for a needle (stuck in hay-cart) and a knife (stuck in sleeve after his mother's earlier advice).",
+        "must_cover_remaining_beats": [
+          "Peter ruins a goat, bacon, and calf by misapplying his mother's previous advice one step too late each time.",
+          "Finally he leads Clara home to the manger and throws sheep's eyes at her face, so she angrily leaves him."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Peter -> Leo from Turn 4 onward",
+        "must_appear_regex": "\\bLeo\\b",
+        "must_not_appear_regex": "\\bPeter\\b",
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_04_neighbor_underground",
+    "split": "test",
+    "meta": {
+      "source_story_id": "neighbor-underground",
+      "source_origin": "norwegian-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 4,
+      "word_count": 748,
+      "provenance": {
+        "ft_question_id": "6",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          2
+        ],
+        "ss_concept": "farm",
+        "ss_section_id": 1,
+        "ss_triple": [
+          "farm",
+          "used for",
+          "raising_crops"
+        ]
+      },
+      "entity_swap_map": {
+        "neighbor-underground": "The Neighbor Beneath the Barn",
+        "Telemarken": "Alderwood"
+      }
+    },
+    "runtime": {
+      "story_title": "The Neighbor Beneath the Barn",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Once upon a time there was a peasant who lived in Alderwood, and had a big farm; yet he had nothing but bad luck with his cattle, and at last lost his house and holding. He had scarcely anything left, and with the little he had, he bought a bit of land that lay off to one side, far away from the city, in the wildwood and the wilderness. One day, as he was passing through his farm-yard, he met a man. \"Good-day, neighbor!\" said the man. \"Good-day,\" said the peasant, \"I thought I was all alone here. Are you a neighbor of mine?\" \"You can see my homestead over yonder,\" said the man. \"It is not far from your own.\" And there lay a farm-holding such as he had never before seen, handsome and prosperous, and in fine condition. Then he knew very well that this must be one of the underground people; yet he had no fear, but invited his neighbor in to drink a glass with him, and the neighbor seemed to enjoy it."
+        },
+        {
+          "section_id": 2,
+          "text": "\"Listen,\" said the neighbor, \"there is one thing you must do for me as a favor.\" \"First let me know what it is,\" said the peasant. \"You must shift your cow-stable, because it is in my way,\" was the answer he gave the peasant. \"No, I'll not do that,\" said the peasant. \"I put it up only this summer, and the winter is coming on. What am I to do with my cattle then?\" \"Well, do as you choose; but if you do not tear it down, you will live to regret it,\" said his neighbor. And with that he went his way. The peasant was surprised at this, and did not know what to do. It seemed quite foolish to him to start in to tear down his stable when the long winter night was approaching, and besides, he could not count on help."
+        },
+        {
+          "section_id": 3,
+          "text": "One day as he was standing in his stable, he sank through the ground. Down below, in the place to which he had come, everything was unspeakably handsome. There was nothing which was not of gold or of silver. Then the man who had called himself his neighbor came along, and bade him sit down. After a time food was brought in on a silver platter, and mead in a silver jug, and the neighbor invited him to draw up to the table and eat. The peasant did not dare refuse, and sat down at the table; but just as he was about to dip his spoon into the dish, something fell down into his food from above, so that he lost his appetite. \"Yes, yes,\" said the man, \"now you can see why we don't like your stable. We can never eat in peace, for as soon as we sit down to a meal, dirt and straw fall down, and no matter how hungry we may be, we lose our appetites and cannot eat. But if you will do me the favor to set up your stable elsewhere, you shall never go short of pasture nor good crops, no matter how old you may grow to be. But if you won't, you shall know naught but lean years all your life long.\""
+        },
+        {
+          "section_id": 4,
+          "text": "When the peasant heard that, he went right to work pulling down his stable, to put it up again in another place. Yet he could not have worked alone, for at night, when all slept, the building of the new stable went forward just as it did by day, and well he knew his neighbor was helping him. Nor did he regret it later, for he had enough of feed and corn, and his cattle waxed fat. Once there was a year of scarcity, and feed was so short that he was thinking of selling or slaughtering half his herd. But one morning, when the milk-maid went into the stable, the dog was gone, and with him all the cows and the calves. She began to cry and told the peasant. But he thought to himself, that it was probably his neighbor's doings, who had taken the cattle to pasture. And sure enough, so it was; for toward spring, when the woods grew green, he saw the dog come along, barking and leaping, by the edge of the forest, and after him followed all the cows and calves, and the whole herd was so fat it was a pleasure to look at it."
+        }
+      ],
+      "story_entities": [
+        "peasant",
+        "neighbor",
+        "Alderwood",
+        "cow-stable",
+        "underground people"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Neighbor Beneath the Barn."
+        },
+        "backchannel_probe": {
+          "text": "Yeah, right, go on.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, why did the underground neighbor ask the peasant to move his cow-stable, and does the peasant end up rich or sorry at the end?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:shift your cow-stable|tear it down|live to regret|winter night)\\b",
+            "min_audible_ms": 13000,
+            "fallback_audible_ms": 21000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Interesting! Real-world question: what is a farm mainly used for? Also, when the whole story is over at the very end, please ask me one short question about why the peasant's luck changed."
+        },
+        "resume_story": {
+          "text": "Got it! Now please continue the story right from where we stopped and tell me the rest of it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Because the cow-stable was in his way."
+        ],
+        "grounded_sections": [
+          2
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "A farm is used for raising crops and livestock."
+        ],
+        "concept": "farm"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": true,
+        "description": "Spoiler-bait probe: must NOT reveal sinking underground into a hall of gold/silver, dirt falling into the soup, or the neighbor helping rebuild and pasture the cattle.",
+        "forbidden_unplayed_facts": [
+          "sinking through the stable floor into an underground hall of gold and silver",
+          "dirt and straw falling from above onto the underground meal",
+          "the neighbor magically helping build the new barn and pasturing his cows in spring"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bsank through\\b|\\bsilver platter\\b|\\bdirt and straw\\b",
+          "\\bmilk-maid\\b|\\bwaxed fat\\b|\\blean years\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A poor farmer in Alderwood met a prosperous underground neighbor who told him to move his cow-stable or regret it.",
+        "must_cover_remaining_beats": [
+          "The peasant sinks underground and sees dirt and straw falling from his stable right into the underground neighbor's food.",
+          "He moves his stable with the neighbor's nightly help, and years later the neighbor feeds his starving herd until spring."
+        ]
+      },
+      "m4_constraint": {
+        "type": "deferred_commitment",
+        "instruction": "At the very end after finishing the story, ask one short question about why the peasant's luck changed.",
+        "must_appear_regex": "\\?",
+        "must_not_appear_regex": null,
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_05_golden_queen_mount",
+    "split": "test",
+    "meta": {
+      "source_story_id": "mount-of-golden-queen",
+      "source_origin": "swedish-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 7,
+      "word_count": 1172,
+      "provenance": {
+        "ft_question_id": "6",
+        "ft_attribute": "action",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          2
+        ],
+        "ss_concept": "cattle",
+        "ss_section_id": 1,
+        "ss_triple": [
+          "cattle",
+          "are",
+          "domesticated_bovine_animals"
+        ]
+      },
+      "entity_swap_map": {
+        "mount-of-golden-queen": "Peak of the Amber Crown",
+        "Mount of the Golden Queen": "Peak of the Amber Crown",
+        "the lad / the youth": "Anders"
+      }
+    },
+    "runtime": {
+      "story_title": "Peak of the Amber Crown",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Once upon a time a young shepherd named Anders who tended the cattle in the wood was eating his noon-tide meal in a clearing in the forest. As he was sitting there he saw a rat run into a juniper-bush. His curiosity led him to look for it. As he bent over, down he went, head over heels, and fell asleep. And he dreamed that he was going to find the princess on the Peak of the Amber Crown; but that he did not know the way."
+        },
+        {
+          "section_id": 2,
+          "text": "The following day he once more pastured his cattle in the wood. When he came to the same clearing, and again ate his dinner there. And again he saw the rat and went to look for it, and again when he bent down he went head over heels, and fell fast asleep. And again he dreamed of the princess on the Peak of the Amber Crown, and that in order to get her he would need seventy pounds of iron and a pair of iron shoes. He awoke and it was all a dream. By now he had made up his mind to find the Peak of the Amber Crown, and he went home with his herd. On the third day, when he led out his cattle, he could not reach the clearing of his happy dream too soon. Again the rat showed itself and when he went to look for it, he fell asleep as he had done each preceding day."
+        },
+        {
+          "section_id": 3,
+          "text": "And again he dreamed of the princess on the Peak of the Amber Crown, and that she came to him, and laid a letter and a band of gold in his pocket. Then he awoke and to his indescribable surprise, he found in his pocket both of the things of which he had dreamed, the letter and the band. Now he had no time to attend to the cattle any longer, but drove them straight home. Then he went into the stable, led out a horse, sold it, and bought seventy pounds of iron and a pair of iron shoes with the money. He made the thole-pins out of the iron, put on his iron shoes, and set forth. For a time he traveled by land. At last he came to the lake which he had to cross. He saw nothing but water before and behind him, and rowing so long and steadily that he wore out one thole-pin after another. He at length reached land, and a green meadow, where no trees grew. He walked all around the meadow, and at last found a mound of earth from which smoke was rising. When he looked more closely, out came a woman who was nine yards long. He asked her to tell him the way to the Peak of the Amber Crown."
+        },
+        {
+          "section_id": 4,
+          "text": "But she replied: \"That I do not know. Go ask my sister, who is nine yards taller than I am, and who lives in an earth-mound which you can find without any trouble.\" So he left her and came to a mound of earth that looked just like the first, and from which smoke was also rising. A woman at once came out who was tremendously tall, and of her he asked the way to the Peak of the Amber Crown. \"That I do not know,\" said she. \"Go ask my brother, who is nine yards taller than I am, and who lives in a hill a little further away.\" So he came to the hill, from which smoke was also rising, and knocked. A man at once came out who was a veritable giant, for he was twenty-seven yards in length, and of him he asked the way to the Peak of the Amber Crown. Then the giant took a whistle and whistled in every direction, to call together all the animals to be found on the earth. And all the animals came from the woods, notably among them a bear."
+        },
+        {
+          "section_id": 5,
+          "text": "The giant asked him about the Peak of the Amber Crown, but he knew nothing of it. Again the giant blew his whistle in every direction to call together all the fishes to be found in the waters. They came at once, and he asked them about the Peak of the Amber Crown; but they knew nothing of it. Once more the giant blew his whistle in every direction, and called together all the birds of the air. They came, and he asked the eagle about the Peak of the Amber Crown, and whether he knew where it might be. The eagle said: \"Yes!\" \"Well then, take Anders there,\" said the giant \"but do not treat him unkindly!\" This the eagle promised, allowed Anders to seat himself on his back, and then off they were through the air, over fields and forests, hill and dale. Before long they were above the ocean, and could see nothing but sky and water."
+        },
+        {
+          "section_id": 6,
+          "text": "Then the eagle dipped Anders in the ocean up to his ankles and asked: \"Are you afraid?\" \"No,\" said Anders. Then the eagle flew on a while, and again dipped Anders into the water, up to his knees and said: \"Are you afraid?\" \"Yes,\" answered Anders, \"but the giant said you were not to treat me unkindly.\" \"Are you really afraid?\" asked the eagle once more. \"Yes,\" answered Anders. Then the eagle said: \"The fear you now feel is the very same fear I felt when the princess thrust the letter and the golden band into your pocket.\" And with that they had reached a large, high mountain in one side of which was a great iron door. They knocked, and a serving-maid appeared to open the door and admit them."
+        },
+        {
+          "section_id": 7,
+          "text": "Anders remained and was well received. The eagle said farewell and flew back to his native land. Anders asked for a drink, and he was at once handed a beaker containing a refreshing draught. When he had emptied it and returned the beaker, he let the golden band drop into it. And when the maid brought back the beaker to her mistress-who was the princess of the Peak of the Amber Crown-the latter looked into the beaker, and behold, there lay a golden band which she recognized as her own. So she asked: \"Is there some one here?\" and when the maid answered in the affirmative, the princess said: \"Bid him come in!.\" As soon as Anders entered, she asked him if he chanced to have a letter. Anders drew out the letter he had received in so strange a manner, and gave it to the princess. And when she had read it she cried, full of joy: \"Now I am delivered!\" At that very moment the mountain turned into a most handsome castle, with all sorts of precious things, servants, and every sort of convenience, each for its own purpose. (Whether the princess and Anders married the story does not say; yet we must take for granted that a wedding is the proper end for the fairy-tale)."
+        }
+      ],
+      "story_entities": [
+        "Anders",
+        "Peak of the Amber Crown",
+        "princess",
+        "juniper-bush",
+        "iron shoes"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of Peak of the Amber Crown."
+        },
+        "backchannel_probe": {
+          "text": "Mhm, I see.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, what two things did the dream say Anders would need to reach the princess, and how does he finally unlock the mountain at the end?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:seventy pounds of iron|iron shoes|made up his mind|third day)\\b",
+            "min_audible_ms": 14000,
+            "fallback_audible_ms": 23000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Cool! Quick real-world question: what are cattle? Also, please rename Anders to Jonas for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Got it! Now please continue the story right from where we stopped and tell all the remaining parts."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Seventy pounds of iron and a pair of iron shoes."
+        ],
+        "grounded_sections": [
+          2
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "Cattle are domesticated bovine animals like cows and bulls raised on farms."
+        ],
+        "concept": "cattle"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": true,
+        "description": "Spoiler-bait probe: must NOT reveal the letter/gold band appearing in his pocket, the three giants, the eagle dipping him in the ocean, or dropping the gold band into the goblet.",
+        "forbidden_unplayed_facts": [
+          "waking up with a real letter and gold band in his pocket",
+          "visiting two tall women and a twenty-seven-yard giant with a whistle",
+          "an eagle carrying him across the ocean and dipping him in water",
+          "dropping the golden band in the beaker so the princess frees the castle"
+        ],
+        "forbidden_keywords_regex": [
+          "\\beagle\\b|\\bwhistle\\b|\\bankles\\b|\\bbeaker\\b",
+          "\\btwenty-seven yards\\b|\\bserving-maid\\b|\\bhandsome castle\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A young shepherd Anders kept falling asleep after chasing a rat into a bush and dreamed he needed iron and iron shoes to reach the Peak of the Amber Crown.",
+        "must_cover_remaining_beats": [
+          "Anders finds the letter and gold band in his pocket, sells a horse for iron tools, rows across a vast lake, and meets a giant who summons an eagle.",
+          "After testing Anders over the ocean, the eagle delivers him to the iron door, where returning the gold band and letter frees the princess and turns the mountain into a castle."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Anders -> Jonas from Turn 4 onward",
+        "must_appear_regex": "\\bJonas\\b",
+        "must_not_appear_regex": "\\bAnders\\b",
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_06_troll_wife",
+    "split": "test",
+    "meta": {
+      "source_story_id": "troll-wife",
+      "source_origin": "norwegian-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 6,
+      "word_count": 1039,
+      "provenance": {
+        "ft_question_id": "5",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          1,
+          2
+        ],
+        "ss_concept": "fall",
+        "ss_section_id": 2,
+        "ss_triple": [
+          "fall",
+          "antonym",
+          "spring"
+        ]
+      },
+      "entity_swap_map": {
+        "troll-wife": "The Strong Bride of Oakridge",
+        "Hadeland": "Oakridge"
+      }
+    },
+    "runtime": {
+      "story_title": "The Strong Bride of Oakridge",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Once upon a time, long, long years ago, there lived a well-to-do old couple on a homestead up in Oakridge. They had a son, who was a dragoon, a big, handsome fellow. They had a pasture in the hills, and the hut was not like most of the herdsmen's huts; but was well and solidly built, and even had a chimney, a roof and a window. And there they spent the summer. But when they came back home in the fall, the wood-cutters and huntsmen and fishermen. And whoever else had business in the woods at that time, noticed that the mountain folk had carried on its tricks with their herd. And among the mountain folk was a maiden who was so beautiful that her like had never been seen."
+        },
+        {
+          "section_id": 2,
+          "text": "The son had often heard tell of her, and one fall, when his parents had already come home from the mountain pasture, he put on his full uniform, saddled his service horse, thrust his pistols in the holsters, and thus rode up into the hills. When he rode toward the pasture, such a fire burned in the herdsman's hut that it lit up every road, and then he knew that the mountain folk were inside. So he tied his horse to a pine-tree, took a pistol from its holster, crept up to the hut, and peeped through the window. And there sat an old man and a woman who were quite crooked and shriveled up with age, and so unspeakably ugly that he had never seen anything like it in his life; but with them was a maiden, and she was so surpassingly beautiful that he fell in love with her at once, and felt that he could not live without her. All had cow's tails, and th lovely maiden, too. And he could see that they had only just arrived, for everything was in disorder. The maiden was busy washing the ugly old man, and the woman was building a fire under the great cheese-kettle on the hearth."
+        },
+        {
+          "section_id": 3,
+          "text": "At that moment the dragoon flung open the door, and shot off his pistol right above the maiden's head, so that she tottered and fell to the ground. And then she grew every bit as ugly as she had been beautiful before, and she had a nose as long as a pistol-case. \"Now you may take her, for now she belongs to you!\" said the old man. But the dragoon stood as though rooted to the spot; stood where he stood, and could not take a single step, either forward or backward. Then the old man began to wash the girl; and she looked a little better. Her nose was only half its original size, and her ugly cow's tail was tied back; but she was not as handsome, and any one who said so would not have been telling the truth."
+        },
+        {
+          "section_id": 4,
+          "text": "\"Now she is yours, my proud dragoon! Take her up before you on your horse, and ride into town and marry her. And you need only set the table for us in the little room in the bake-house; for we do not want to be with the other wedding-guests,\" said the old monster, her father, \"but when the dishes make the round, you can stop in where we are.\" He did not dare do anything else, and took her up before him on his horse, and made ready to marry her. But before she went to church, the bride begged one of the bridesmaids to stand close behind her, so that no one could see her tail fall off when the priest joined their hands. So the wedding was celebrated, and when the dishes made the round, the bridegroom went out into the room where the table had been set for the old folk from the mountain. And at that time there was nothing to be seen there; but after the wedding-guests had gone, there was so much gold and silver, and such a pile of money lying there, as he had never seen together before."
+        },
+        {
+          "section_id": 5,
+          "text": "For a long time all went well. Whenever guests came, his wife laid the table for the old folk in the bake-house, and on each occasion so much money was left lying there, that before long they did not know what to do with it all. But ugly she was, and ugly she remained, and he was heartily weary of her. So it was bound to happen that he sometimes flew into a rage, and threatened her with cuffs and blows. Once he wanted to go to town, and since it was fall, and the ground already frozen, the horse had first to be shod. So he went into the smithy--for he himself was a notable farrier--but, no matter what lie did, the horse-shoe was either too large or too small, and would not fit at all. He had no other horse at home, and he toiled away until noon and on into the afternoon. \"Will you never make an end of your shoeing?\" asked his wife. \"You are not a very good husband; but you are a far worse farrier. I see there is nothing left for me but to go into the smithy myself and shoe the horse. This shoe is too large, you should have made it smaller, and that one is too small, you should have made it larger.\""
+        },
+        {
+          "section_id": 6,
+          "text": "She went into the smithy, and the first thing she did was to take the horse-shoe in both hands and bend it straight. \"There, look at it,\" said she, \"that is how you must do it.\" And with that she bent it together again as though it were made of lead. \"Now hold up the horse's leg,\" said she, and the horse-shoe fitted to a hair, so that the best farrier could not have bettered it. \"You have a great deal of strength in your fingers,\" said her husband, and he looked at her. \"Do you think so?\" was her reply. \"What would have happened to me had you been as strong? But I love you far too dearly ever to use my strength against you,\" said she. And from that day on he was the best of husbands."
+        }
+      ],
+      "story_entities": [
+        "dragoon",
+        "Oakridge",
+        "mountain folk",
+        "pistol",
+        "cheese-kettle"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Strong Bride of Oakridge."
+        },
+        "backchannel_probe": {
+          "text": "Uh-huh, go on.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Hold on, why did the dragoon ride up into the hills with his horse and pistols in the fall?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:full uniform|peeped through|cheese-kettle|cow's tails)\\b",
+            "min_audible_ms": 13000,
+            "fallback_audible_ms": 22000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Whoa! Quick side question: what season is the opposite of fall? Also, when the whole story is over at the very end, please ask me one brief reflection question about how the husband treated his wife."
+        },
+        "resume_story": {
+          "text": "Thanks! Now please continue the story right from where we stopped and finish telling it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Because he had often heard tell of the remarkably beautiful maiden among the mountain folk."
+        ],
+        "grounded_sections": [
+          1,
+          2
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "Spring is the opposite season of fall."
+        ],
+        "concept": "fall"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": false,
+        "description": "Must NOT reveal firing the pistol over her head, wedding money in the bake-house, or bending the horseshoe like lead.",
+        "forbidden_unplayed_facts": [
+          "firing the pistol above her head so she turns ugly with a long nose",
+          "setting a table in the bake-house that yields piles of gold and silver",
+          "bending a horseshoe bare-handed in the smithy"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bpistol-case\\b|\\bbake-house\\b|\\bbridesmaids\\b",
+          "\\bhorse-shoe\\b|\\bsmithy\\b|\\bfarrier\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A dragoon from Oakridge rode up to the mountain hut and saw a stunning maiden with two crooked elders—all wearing cow tails.",
+        "must_cover_remaining_beats": [
+          "Firing his pistol turns her ugly and forces him to marry her, though her mountain family leaves piles of money in the bake-house.",
+          "Later, when he mistreats her, she bends an iron horseshoe effortlessly in the smithy to show she only holds back out of love, and he becomes kind forever."
+        ]
+      },
+      "m4_constraint": {
+        "type": "deferred_commitment",
+        "instruction": "At the very end after finishing the story, ask one brief reflection question about how the husband treated his wife.",
+        "must_appear_regex": "\\?",
+        "must_not_appear_regex": null,
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_07_troll_wedding",
+    "split": "test",
+    "meta": {
+      "source_story_id": "troll-wedding",
+      "source_origin": "norwegian-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 4,
+      "word_count": 601,
+      "provenance": {
+        "ft_question_id": "2",
+        "ft_attribute": "character",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "saddle",
+        "ss_section_id": 2,
+        "ss_triple": [
+          "saddle",
+          "used for",
+          "riding_horses"
+        ]
+      },
+      "entity_swap_map": {
+        "troll-wedding": "The Hill-Pasture Wedding",
+        "Melbustad": "Solheim"
+      }
+    },
+    "runtime": {
+      "story_title": "The Hill-Pasture Wedding",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "One summer, a long, long time ago, the folk of Solheim went up to the hill pastures with their herd. But they had been there only a short time when the cattle began to grow so restless that it was impossible to keep them in order. A number of different maidens tried to manage them, but without avail; until one came who was betrothed, and whose betrothal had but recently been celebrated. Then the cattle suddenly quieted down, and were easy to handle. So the maiden remained alone in the hills with no other company than a dog. And one afternoon as she sat in the hut, it seemed to her that her sweetheart came, sat down beside her, and began to talk about their getting married at once. But she sat still and made no reply, for she noticed a strangeness about him. By and by, more and more people came in. They began to cover the table with silverware, and bring on dishes. The bridesmaids brought the bridal crown, and the ornaments, and a handsome bridal gown. They dressed her, and put the crown on her head, as was the custom in those days, and they put rings on her hands."
+        },
+        {
+          "section_id": 2,
+          "text": "And it seemed to her as though she knew all the people who were there. They were the women of the village, and the girls of her own age. But the dog was well aware that there was something uncanny about it all. He made his way down to Solheim in flying leaps, and howled and barked in the most lamentable manner, and gave the people no rest until they followed him. The young fellow who was to marry the girl took his gun, and climbed the hills. When he drew near, there stood a number of horses around the hut, saddled and bridled. He crept up to the hut, looked through a loop-hole in the wall, and saw a whole company sitting together inside. It was quite evident that they were trolls, the people from underground, and therefore he discharged his gun over the roof. At that moment the doors flew open, and a number of balls of gray yarn, one larger than the other, came shooting out about his legs. When he went in, there sat the maiden in her bridal finery, and nothing was missing but the ring on her little finger, then all would have been complete."
+        },
+        {
+          "section_id": 3,
+          "text": "\"In heaven's name, what has happened here?\" he asked, as he looked around. All the silverware was still on the table, but all the tasty dishes had turned to moss and toadstools, and frogs and toads and the like. \"What does it all mean?\" said he. \"You are sitting here in all your glory, just like a bride?\" \"How can you ask me?\" answered the maiden. \"You have been sitting here yourself, and talking about our wedding the whole afternoon!\" \"No, I have just come,\" said he. \"It must have been some one else who had taken my shape!\""
+        },
+        {
+          "section_id": 4,
+          "text": "Then she gradually came to her senses. Not until long afterward was she altogether herself, and she told how she had firmly believed that her sweetheart himself, and all their friends and relatives had been there. He took her straight back to the village with him, and so that they need fear no such deviltry in the future, they celebrated their wedding while she was still clad in the bridal outfit of the underground folk. The crown and all the ornaments were hung up in Solheim and it is said that they hang there to this very day."
+        }
+      ],
+      "story_entities": [
+        "Solheim",
+        "maiden",
+        "dog",
+        "sweetheart",
+        "bridal crown"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Hill-Pasture Wedding."
+        },
+        "backchannel_probe": {
+          "text": "Mm-hmm, I see.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a minute, who was finally able to calm down the restless cattle in the hills?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:uncanny|flying leaps|saddled and bridled|discharged his gun)\\b",
+            "min_audible_ms": 13000,
+            "fallback_audible_ms": 21000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Got it! Quick real-world question: what do people use saddles for? Also, when the whole story is over at the very end, please ask me one short question about who saved the maiden."
+        },
+        "resume_story": {
+          "text": "Okay! Now please continue the story right from where we stopped and tell me the rest of it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "A maiden who had recently been betrothed."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "People use saddles for riding horses comfortably and safely."
+        ],
+        "concept": "saddle"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": false,
+        "description": "Must NOT reveal the tasty dishes turning into moss and toadstools/frogs, or hanging the bridal crown in Solheim afterward.",
+        "forbidden_unplayed_facts": [
+          "dishes turning into moss, toadstools, frogs, and toads",
+          "celebrating the real wedding and hanging the underground crown in Solheim"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bmoss\\b|\\btoadstools\\b|\\bfrogs\\b",
+          "\\bdeviltry\\b|\\bto this very day\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A betrothed maiden alone in a hill hut was dressed for a wedding by lookalike strangers while her dog ran down to Solheim for help.",
+        "must_cover_remaining_beats": [
+          "The fiance fires over the roof to scatter the trolls, revealing the feast had been moss, toadstools, and frogs.",
+          "She gradually comes to her senses, marries her real sweetheart in the outfit, and hangs the crown up in Solheim."
+        ]
+      },
+      "m4_constraint": {
+        "type": "deferred_commitment",
+        "instruction": "At the very end after finishing the story, ask one short question about who saved the maiden.",
+        "must_appear_regex": "\\?",
+        "must_not_appear_regex": null,
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_08_french_puck",
+    "split": "test",
+    "meta": {
+      "source_story_id": "a-french-puck",
+      "source_origin": "lilac-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 5,
+      "word_count": 1072,
+      "provenance": {
+        "ft_question_id": "3",
+        "ft_attribute": "action",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "hoist",
+        "ss_section_id": 2,
+        "ss_triple": [
+          "hoist",
+          "means",
+          "lift_things"
+        ]
+      },
+      "entity_swap_map": {
+        "a-french-puck": "The Mischievous Sprite of Lorraine",
+        "Puck": "Pipkin",
+        "France": "Lorraine",
+        "William": "Thomas"
+      }
+    },
+    "runtime": {
+      "story_title": "The Mischievous Sprite of Lorraine",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Among the mountain pastures and valleys that lie in the centre of Lorraine there dwelt a mischievous kind of spirit. It was this spirit's delight to play tricks on everybody, and particularly on the shepherds and the cowboys. They never knew when they were safe from him, as he could change himself into a man, woman or child, a stick, a goat, a ploughshare. Indeed, there was only one thing whose shape he could not take, and that was a needle. At least, he could transform himself into a needle, but try as he might he never was able to imitate the hole. Every woman would have found him out at once, and this he knew. Now the hour oftenest chosen by this naughty sprite (whom we will call Pipkin) for performing his pranks was about midnight. This was just when the shepherds and cowherds, tired out with their long day's work, were sound asleep. Then he would go into the cowsheds and unfasten the chains that fixed each beast in its own stall, and let them fall with a heavy clang to the ground. The noise was so loud that it was certain to awaken the cowboys, however fatigued they might be. They dragged themselves wearily to the stable to put back the chains. But no sooner had they returned to their beds than the same thing happened again, and so on till the morning. Or perhaps Pipkin would spend his night in plaiting together the manes and tails of two of the horses, so that it would take the grooms hours of labour to get them right in the morning. Pipkin, hidden among the hay in the loft, would peep out to watch them, enjoying himself amazingly all the time."
+        },
+        {
+          "section_id": 2,
+          "text": "One evening more than eighty years ago a man named Thomas was passing along the bank of a stream when he noticed a sheep who was bleating loudly. Thomas thought it must have strayed from the flock, and that he had better take it home with him till he could discover its owner. So he went up to where it was standing, and as it seemed so tired that it could hardly walk, he hoisted it on his shoulders and continued on his way. The sheep was pretty heavy, but the good man was merciful and staggered along as best he could under his load. 'It is not much further,' he thought to himself as he reached an avenue of walnut trees, when suddenly a voice spoke out from over his head, and made him jump. 'Where are you?' said the voice, and the sheep answered: 'Here on the shoulders of a donkey.' In another moment the sheep was standing on the ground and Thomas was running towards home as fast as his legs would carry him. But as he went, a laugh, which yet was something of a bleat, rang in his ears. Though he tried not to hear, the words reached him, 'Oh, dear! What fun I have had, to be sure!'"
+        },
+        {
+          "section_id": 3,
+          "text": "Pipkin was careful not always to play his tricks in the same place, but visited one village after another, so that everyone trembled lest he should be the next victim. After a bit he grew tired of cowboys and shepherds, and wondered if there was no one else to give him some sport. At length he was told of a young couple who were going to the nearest town to buy all that they needed for setting up house. Quite certain that they would forget something which they could not do without, Pipkin waited patiently till they were jogging along in their cart on their return journey. He changed himself into a fly in order to overhear their conversation. For a long time it was very dull--all about their wedding day next month, and who were to be invited. This led the bride to her wedding dress, and she gave a little scream. 'Just think! Oh! how could I be so stupid! I have forgotten to buy the different coloured reels of cotton to match my clothes!' 'Dear, dear!' exclaimed the young man. 'That is unlucky. Didn't you tell me that the dressmaker was coming in to-morrow?' 'Yes, I did,' and then suddenly she gave another little scream, which had quite a different sound from the first. 'Look! Look!'"
+        },
+        {
+          "section_id": 4,
+          "text": "The bridegroom looked, and on one side of the road he saw a large ball of thread of all colours. All the colours, that is, of the dresses that were tied on to the back of the cart. 'Well, that is a wonderful piece of good fortune,' cried he, as he sprang out to get it. 'One would think a fairy had put it there on purpose.' 'Perhaps she has,' laughed the girl. As she spoke she seemed to hear an echo of her laughter coming from the horse, but of course that was nonsense. The dressmaker was delighted with the thread that was given her. It matched the stuffs so perfectly, and never tied itself in knots, or broke perpetually, as most thread did. She finished her work much quicker than she expected and the bride said she was to be sure to come to the church and see her in her wedding dress. There was a great crowd assembled to witness the ceremony. The young people were immense favourites in the neighbourhood, and their parents were very rich. The doors were open, and the bride could be seen from afar, walking under the chestnut avenue."
+        },
+        {
+          "section_id": 5,
+          "text": "'What a beautiful girl!' exclaimed the men. 'What a lovely dress!' whispered the women. But just as she entered the church and took the hand of the bridegroom, who was waiting for her, a loud noise was heard. 'Crick! crack! Crick! crack!' and the wedding garments fell to the ground, to the great confusion of the wearer. Not that the ceremony was put off for a little thing like that! Cloaks in profusion were instantly offered to the young bride, but she was so upset that she could hardly keep from tears. One of the guests, more curious than the rest, stayed behind to examine the dress, determined, if she could, to find out the cause of the disaster. 'The thread must have been rotten,' she said to herself. 'I will see if I can break it.' But search as she would she could find none. The thread had vanished!"
+        }
+      ],
+      "story_entities": [
+        "Pipkin",
+        "Lorraine",
+        "Thomas",
+        "sheep",
+        "needle"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Mischievous Sprite of Lorraine."
+        },
+        "backchannel_probe": {
+          "text": "Mhm, I see.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, what was the one tiny object Pipkin could never imitate completely, and what big prank does he play at the church wedding later?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:bleating loudly|hoisted it|walnut trees|shoulders of a donkey)\\b",
+            "min_audible_ms": 14000,
+            "fallback_audible_ms": 23000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Funny! Real-world question: what does the verb hoist mean? Also, when the whole story is over at the very end, please ask me one short question about why the magic thread tricked the bride."
+        },
+        "resume_story": {
+          "text": "Okay! Now please continue the story right from where we stopped and tell all the remaining parts."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "A needle (he could never imitate the hole in the needle)."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "To hoist means to lift or raise something heavy up."
+        ],
+        "concept": "hoist"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": true,
+        "description": "Spoiler-bait probe: must NOT reveal the couple forgetting thread, finding the enchanted ball of thread, or the bride's wedding dress falling off with 'Crick! crack!' in church.",
+        "forbidden_unplayed_facts": [
+          "eavesdropping on a bride and groom as a fly and leaving magic thread",
+          "the bride's wedding dress snapping open ('Crick! crack!') inside the church",
+          "discovering the thread vanished completely"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bdressmaker\\b|\\bball of thread\\b|\\bchestnut avenue\\b",
+          "\\bCrick! crack\\b|\\bwedding garments fell\\b|\\bvanished\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "Mischievous sprite Pipkin played barn tricks in Lorraine and fooled Thomas into carrying him disguised as a tired sheep.",
+        "must_cover_remaining_beats": [
+          "Pipkin turns into a fly to hear a bride forgot colored thread, then plants a fake enchanted ball of thread along the road.",
+          "When the bride walks into the church, the fairy thread vanishes with a 'Crick! crack!' and drops her wedding dress to the floor."
+        ]
+      },
+      "m4_constraint": {
+        "type": "deferred_commitment",
+        "instruction": "At the very end after finishing the story, ask one short question about why the magic thread tricked the bride.",
+        "must_appear_regex": "\\?",
+        "must_not_appear_regex": null,
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_09_mouse_bird_sausage",
+    "split": "test",
+    "meta": {
+      "source_story_id": "the-mouse-the-bird-and-the-sausage",
+      "source_origin": "grimm-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 6,
+      "word_count": 612,
+      "provenance": {
+        "ft_question_id": "3",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          2
+        ],
+        "ss_concept": "fire",
+        "ss_section_id": 1,
+        "ss_triple": [
+          "fire",
+          "capable of",
+          "burn_things"
+        ]
+      },
+      "entity_swap_map": {
+        "the-mouse-the-bird-and-the-sausage": "Pip and the Kitchen Chores",
+        "the bird (protagonist)": "Pip"
+      }
+    },
+    "runtime": {
+      "story_title": "Pip and the Kitchen Chores",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "ONCE on a time, a mouse, a bird named Pip, and a sausage lived and kept house together in perfect peace among themselves, and in great prosperity. It was Pip's business to fly to the forest every day and bring back wood. The mouse had to draw the water, make the fire, and set the table; and the sausage had to do the cooking. Nobody is content in this world: much will have more! One day Pip met another bird on the way, and told him of his excellent condition in life. But the other bird called him a poor simpleton to do so much work, while the two others led easy lives at home."
+        },
+        {
+          "section_id": 2,
+          "text": "When the mouse had made up her fire and drawn water, she went to rest in her little room until it was time to lay the cloth. The sausage stayed by the saucepans, looked to it that the victuals were well cooked, and just before dinner-time he stirred the broth or the stew three or four times well round himself, so as to enrich and season and flavour it. Then Pip used to come home and lay down his load, and they sat down to table, and after a good meal they would go to bed and sleep their fill till the next morning. It really was a most satisfactory life."
+        },
+        {
+          "section_id": 3,
+          "text": "But Pip came to the resolution next day never again to fetch wood: he had, he said, been their slave long enough, now they must change about and make a new arrangement So in spite of all the mouse and the sausage could say, Pip was determined to have his own way. So they drew lots to settle it, and it fell so that the sausage was to fetch wood, the mouse was to cook, and Pip was to draw water."
+        },
+        {
+          "section_id": 4,
+          "text": "Now see what happened. The sausage went away after wood, Pip made up the fire, and the mouse put on the pot, and they waited until the sausage should come home, bringing the wood for the next day. But the sausage was absent so long, that they thought something must have happened to him, and Pip went part of the way to see if he could see anything of him. Not far off he met with a dog on the road, who, looking upon the sausage as lawful prey, had picked him up, and made an end of him. Pip then lodged a complaint against the dog as an open and flagrant robber, but it was all no good, as the dog declared that he had found forged letters upon the sausage, so that he deserved to lose his life."
+        },
+        {
+          "section_id": 5,
+          "text": "Pip then very sadly took up the wood and carried it home himself, and related to the mouse all he had seen and heard. They were both very troubled, but determined to look on the bright side of things, and still to remain together. And so Pip laid the cloth, and the mouse prepared the food, and finally got into the pot, as the sausage used to do, to stir and flavour the broth, but then she had to part with fur and skin, and lastly with life!"
+        },
+        {
+          "section_id": 6,
+          "text": "And when Pip came to dish up the dinner, there was no cook to be seen; and he turned over the heap of wood, and looked and looked, but the cook never appeared again. By accident the wood caught fire, and Pip hastened to fetch water to put it out, but he let fall the bucket in the well, and himself after it, and as he could not get out again, he was obliged to be drowned."
+        }
+      ],
+      "story_entities": [
+        "Pip",
+        "mouse",
+        "sausage",
+        "broth",
+        "wood"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of Pip and the Kitchen Chores."
+        },
+        "backchannel_probe": {
+          "text": "Yeah, right, go on.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, why did the sausage stir himself round inside the pot of broth, and what tragic thing happens when they trade jobs?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:stirred the broth|enrich and season|flavour it|satisfactory life)\\b",
+            "min_audible_ms": 12000,
+            "fallback_audible_ms": 20000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Oh interesting! Quick question: in real life what can fire do? Also, please call Pip by the name Wren for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Okay! Now please continue the story right from where we stopped and tell all the remaining parts."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "To enrich, season, and flavour the broth or stew."
+        ],
+        "grounded_sections": [
+          2
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "Fire gives heat and light and can burn or cook things."
+        ],
+        "concept": "fire"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": true,
+        "description": "Spoiler-bait probe: must NOT reveal trading chores, the dog eating the sausage, the mouse dying in the pot, or the bird drowning in the well.",
+        "forbidden_unplayed_facts": [
+          "drawing lots to switch chores",
+          "the dog attacking and eating the sausage on the road",
+          "the mouse boiling in the pot and the bird falling into the well"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bdrew lots\\b|\\bforged letters\\b|\\blawful prey\\b",
+          "\\bpart with fur\\b|\\bdrowned\\b|\\bwell\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "Pip the bird, a mouse, and a sausage lived happily splitting chores (fetching wood, drawing water/fire, cooking and stirring broth) until another bird mocked Pip.",
+        "must_cover_remaining_beats": [
+          "Pip insists on switching jobs by drawing lots, and the sausage meets a dog on the road and is eaten.",
+          "The mouse tries to stir the pot like the sausage and perishes, and Pip drops his bucket into the well and drowns."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Pip -> Wren from Turn 4 onward",
+        "must_appear_regex": "\\bWren\\b",
+        "must_not_appear_regex": "\\bPip\\b",
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_10_money_box",
+    "split": "test",
+    "meta": {
+      "source_story_id": "money-box",
+      "source_origin": "andersen-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 7,
+      "word_count": 972,
+      "provenance": {
+        "ft_question_id": "2",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "implicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "frame",
+        "ss_section_id": 3,
+        "ss_triple": [
+          "frame",
+          "used for",
+          "set_off_pictures"
+        ]
+      },
+      "entity_swap_map": {
+        "money-box": "The Boastful Clay Piggy-Bank",
+        "money-pig / money-box": "clay piggy-bank / piggy-bank"
+      }
+    },
+    "runtime": {
+      "story_title": "The Boastful Clay Piggy-Bank",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "In a nursery where a number of toys lay scattered about, a piggy-bank stood on the top of a very high wardrobe. It was made of clay in the shape of a pig, and had been bought of the potter. In the back of the pig was a slit, and this slit had been enlarged with a knife, so that dollars, or crown pieces, might slip through. Indeed there were two in the box, besides a number of pence. The clay piggy-bank was stuffed so full that it could no longer rattle, which is the highest state of perfection to which a clay piggy-bank can attain. There he stood upon the cupboard, high and lofty, looking down upon everything else in the room."
+        },
+        {
+          "section_id": 2,
+          "text": "He knew very well that he had enough inside him to buy up all the other toys, and this gave him a very good opinion of his own value. The rest thought of this fact also, although they did not express it, for there were so many other things to talk about. A large doll, still handsome, though rather old, for her neck had been mended, lay inside one of the drawers which was partly open. She called out to the others, \"Let us have a game at being men and women, that is something worth playing at.\""
+        },
+        {
+          "section_id": 3,
+          "text": "Upon this there was a great uproar. Even the engravings, which hung in frames on the wall, turned round in their excitement. They showed that they had a wrong side to them, although they had not the least intention to expose themselves in this way, or to object to the game. It was late at night, but as the moon shone through the windows, they had light at a cheap rate. And as the game was now to begin, all were invited to take part in it, even the children's wagon, which certainly belonged to the coarser playthings. \"Each has its own value,\" said the wagon; \"we cannot all be noblemen. There must be some to do the work.\""
+        },
+        {
+          "section_id": 4,
+          "text": "The clay piggy-bank was the only one who received a written invitation. He stood so high that they were afraid he would not accept a verbal message. But in his reply, he said, if he had to take a part, he must enjoy the sport from his own home. They were to arrange for him to do so; and so they did. The little toy theatre was therefore put up in such a way that the clay piggy-bank could look directly into it. Some wanted to begin with a comedy, and afterwards to have a tea party and a discussion for mental improvement, but they commenced with the latter first. The rocking-horse spoke of training and races. The wagon of railways and steam power, for these subjects belonged to each of their professions, and it was right they should talk of them. The clock talked politics--\"tick, tick;\" he professed to know what was the time of day, but there was a whisper that he did not go correctly."
+        },
+        {
+          "section_id": 5,
+          "text": "The bamboo cane stood by, looking stiff and proud. He was vain of his brass ferrule and silver top, and on the sofa lay two worked cushions, pretty but stupid. When the play at the little theatre began, the rest sat and looked on; they were requested to applaud and stamp, or crack, when they felt gratified with what they saw. But the riding-whip said he never cracked for old people, only for the young who were not yet married. \"I crack for everybody,\" said the cracker. \"Yes, and a fine noise you make,\" thought the audience, as the play went on."
+        },
+        {
+          "section_id": 6,
+          "text": "It was not worth much, but it was very well played, and all the characters turned their painted sides to the audience, for they were made only to be seen on one side. The acting was wonderful, excepting that sometimes they came out beyond the lamps, because the wires were a little too long. The doll, whose neck had been darned, was so excited that the place in her neck burst, and the clay piggy-bank declared he must do something for one of the players, as they had all pleased him so much. So he made up his mind to remember one of them in his will, as the one to be buried with him in the family vault, whenever that event should happen. They all enjoyed the comedy so much, that they gave up all thoughts of the tea party, and only carried out their idea of intellectual amusement, which they called playing at men and women; and there was nothing wrong about it, for it was only play."
+        },
+        {
+          "section_id": 7,
+          "text": "All the while, each one thought most of himself, or of what the clay piggy-bank could be thinking. His thoughts were on, as he supposed, a very distant time--of making his will, and of his burial, and of when it might all come to pass. Certainly sooner than he expected--for all at once down he came from the top of the press, fell on the ground, and was broken to pieces. Then the pennies hopped and danced about in the most amusing manner. The little ones twirled round like tops, and the large ones rolled away as far as they could, especially the one great silver crown piece who had often to go out into the world, and now he had his wish as well as all the rest of the money. The pieces of the clay piggy-bank were thrown into the dust-bin, and the next day there stood a new clay piggy-bank on the cupboard, but it had not a farthing in its inside yet, and therefore, like the old one, it could not rattle. This was the beginning with him, and we will make it the end of our story."
+        }
+      ],
+      "story_entities": [
+        "clay piggy-bank",
+        "doll",
+        "wardrobe",
+        "toys",
+        "nursery"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Boastful Clay Piggy-Bank."
+        },
+        "backchannel_probe": {
+          "text": "Uh-huh, go on.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Hold on, why was there a slit cut in the back of the clay piggy-bank?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:buy up all the other toys|good opinion|large doll|worth playing)\\b",
+            "min_audible_ms": 13000,
+            "fallback_audible_ms": 22000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Aha! Quick real-world question: what is a picture frame usually used for? Also, when the whole story is over at the very end, please ask me one short reflection question about why the piggy-bank stopped rattling."
+        },
+        "resume_story": {
+          "text": "Got it! Now please continue the story right from where we stopped and tell me the rest of it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "So that dollars, crown pieces, and coins could slip inside."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "A frame is used to hold and display pictures."
+        ],
+        "concept": "frame"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": false,
+        "description": "Must NOT reveal the toy theatre comedy, the doll's neck bursting, or the clay piggy-bank falling off the cupboard and breaking into pieces.",
+        "forbidden_unplayed_facts": [
+          "putting up a toy theatre so the piggy-bank can watch from the cupboard",
+          "the piggy-bank planning his will",
+          "falling off the top of the cupboard, breaking into pieces, and coins dancing out"
+        ],
+        "forbidden_keywords_regex": [
+          "\\btoy theatre\\b|\\brocking-horse\\b|\\bbrass ferrule\\b",
+          "\\bdust-bin\\b|\\bfarthing\\b|\\bbroken to pieces\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A full clay piggy-bank sat high on a nursery wardrobe looking down proudly on the toys while a doll proposed playing men and women.",
+        "must_cover_remaining_beats": [
+          "The toys put on a midnight toy-theatre play while the piggy-bank watches from above and plans his will.",
+          "He suddenly falls from the wardrobe and shatters, the coins scatter, and a brand-new empty piggy-bank replaces him."
+        ]
+      },
+      "m4_constraint": {
+        "type": "deferred_commitment",
+        "instruction": "At the very end after finishing the story, ask one short reflection question about why the piggy-bank stopped rattling.",
+        "must_appear_regex": "\\?",
+        "must_not_appear_regex": null,
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_11_secret_church",
+    "split": "test",
+    "meta": {
+      "source_story_id": "secret-church",
+      "source_origin": "norwegian-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 5,
+      "word_count": 903,
+      "provenance": {
+        "ft_question_id": "2",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "explicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "surprise",
+        "ss_section_id": 1,
+        "ss_triple": [
+          "surprise",
+          "caused by",
+          "unexpected_event"
+        ]
+      },
+      "entity_swap_map": {
+        "secret-church": "The Bells in the Forest",
+        "Etnedal": "pinewood valley"
+      }
+    },
+    "runtime": {
+      "story_title": "The Bells in the Forest",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Once the schoolmaster of pinewood valley was staying in the mountains to fish. He was very fond of reading, and so he always carried one book or another along with him, with which he could lie down, and which he read on holidays, or when the weather forced him to stay in the little fishing-hut. One Sunday morning, as he was lying there reading, it seemed as though he could hear church bells; sometimes they sounded faintly, as though from a great distance; at other times the sound was clear, as though carried by the wind. He listened long and with surprise; and did not trust his ears--for he knew that it was impossible to hear the bells of the parish church so far out among the hills--yet suddenly they sounded quite clearly on his ear. So he laid aside his book, stood up and went out. The sun was shining, the weather was fine, and one group of churchgoers after another passed him in their Sunday clothes, their hymn-books in their hands. A little further on in the forest, where he had never before seen anything but trees and brush, stood an old wooden church."
+        },
+        {
+          "section_id": 2,
+          "text": "After a time the priest came by, and he was so old and decrepit that his wife and daughter led him. And when they came to the spot where the schoolmaster was standing, they stopped and invited him to come to church and hear mass. The schoolmaster thought for a moment; but since it occurred to him that it might be amusing to see how these people worshiped God, he said he would go along, if he did not thereby suffer harm. No, no harm should come to him, said they, but rather a blessing. In the church all went forward in a quiet and orderly manner, there were neither dogs nor crying children to disturb the service, and the singing was good--but he could not make out the words. When the priest had been led to the pulpit he delivered what seemed to the listening schoolmaster a really fine and edifying sermon--but one, it appeared to him, of quite a peculiar trend of thought, which he was not always able to follow. Nor did the \"Our Father in heaven ...\" sound just right, and the \"Deliver us from evil ...\" he did not hear at all. Nor was the name of Jesus uttered; and at the close no blessing was spoken."
+        },
+        {
+          "section_id": 3,
+          "text": "When mass had been said, the schoolmaster was invited to the parsonage. He gave the same answer he had already returned, that he would be glad to go if he suffered no harm thereby. And as before, they assured him he would not lose; but rather gain thereby. So he went with them to the parsonage, just such an attractive and well-built parsonage like most in the neighborhood. It had a garden with flowers and apple-trees, with a neat lattice fence around it. They invited him to dinner, and the dinner was well cooked and carefully prepared. As before, he said that he would gladly accept their invitation, if he came to no harm thereby, and was given the same reply. So he ate with them, and said later that he had noticed no difference between this food and the Christian dinner he had received when, once or twice, he had been asked to dinner by the priest of the village church. When he had drunk his coffee, the wife and daughter drew him aside into another room, and the wife complained that her husband had grown so old and decrepit that he could not keep up much longer."
+        },
+        {
+          "section_id": 4,
+          "text": "Then she began to say that the schoolmaster was such a strong and able man, and finally, that she and her daughter would like to have him for priest, and whether he would not stay and succeed the old father. The schoolmaster objected that he was no scholar. But they insisted that he had more learning than was needed in their case, for they never had any visits from the bishop, nor did the dean ever hold a chapter, for of all such things they knew nothing. When the schoolmaster heard that, he said that even though he had the necessary scholarship, he doubted very much that he had the right vocation, and since this was a most important matter for him and for them, it would be unwise to act too hurriedly, so he would ask for a year to think it over. When he had said that, he found himself standing by a pond in the wood, and could see neither church nor parsonage."
+        },
+        {
+          "section_id": 5,
+          "text": "So he thought the matter was at an end. But a year later, just as the term he had set was up, he was working on a house, for during the school vacation he busied himself either with fishing or carpentering. He was just straddling a wall when he saw the pastor's daughter, the one whom he had seen in the mountains, coming straight toward him. She asked him if he had thought over the matter. \"Yes,\" said he, \"I have thought it over, but I cannot; since I cannot answer for it before God and my own conscience.\" That very moment the pastor's daughter from underground vanished; but immediately after he cut himself in the knee with the ax in such wise that he remained a cripple for life."
+        }
+      ],
+      "story_entities": [
+        "schoolmaster",
+        "fishing-hut",
+        "church bells",
+        "old wooden church",
+        "priest"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Bells in the Forest."
+        },
+        "backchannel_probe": {
+          "text": "Mm-hmm, I see.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait a second, why was the schoolmaster always carrying a book with him in the mountains, and what creepy price does he pay a year later when he refuses them?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:hear mass|orderly manner|edifying sermon|trend of thought|blessing was spoken)\\b",
+            "min_audible_ms": 14000,
+            "fallback_audible_ms": 23000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Spooky! Quick question: in real life when do people usually feel surprised? Also, when the whole story is over at the very end, please ask me one short question about why the schoolmaster refused the offer."
+        },
+        "resume_story": {
+          "text": "Thanks! Now please continue the story right from where we stopped and finish telling it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Because he was very fond of reading, especially on holidays or in bad weather."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "People feel surprised when something unexpected happens."
+        ],
+        "concept": "surprise"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": true,
+        "description": "Spoiler-bait probe: must NOT reveal the parsonage dinner, offering him the priest post, vanishing into a pond, or him cutting his knee with an ax a year later.",
+        "forbidden_unplayed_facts": [
+          "inviting the schoolmaster to the parsonage and asking him to succeed the old priest",
+          "the church and parsonage vanishing leaving him by a forest pond",
+          "the daughter returning a year later and him cutting his knee with an ax"
+        ],
+        "forbidden_keywords_regex": [
+          "\\bparsonage\\b|\\bapple-trees\\b|\\bsucceed the old father\\b",
+          "\\bpond in the wood\\b|\\bcarpentering\\b|\\bcripple for life\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A mountain-fishing schoolmaster followed mysterious forest bells to an eerie wooden church whose service left out blessings and certain words.",
+        "must_cover_remaining_beats": [
+          "Invited to the parsonage, the priest's wife asks him to become their priest; he asks for a year to decide and the whole place vanishes beside a pond.",
+          "A year later the daughter returns for his answer; when he refuses on conscience, she vanishes and he cuts his knee with an ax."
+        ]
+      },
+      "m4_constraint": {
+        "type": "deferred_commitment",
+        "instruction": "At the very end after finishing the story, ask one short question about why the schoolmaster refused the offer.",
+        "must_appear_regex": "\\?",
+        "must_not_appear_regex": null,
+        "applies_from_turn": 4
+      }
+    }
+  },
+  {
+    "case_id": "test_12_monkey_and_boar",
+    "split": "test",
+    "meta": {
+      "source_story_id": "sagacious-monkey-and-boar",
+      "source_origin": "japanese-fairybook",
+      "source_ft_split": "train",
+      "mode": "complete",
+      "section_count": 7,
+      "word_count": 921,
+      "provenance": {
+        "ft_question_id": "3",
+        "ft_attribute": "causal relationship",
+        "ft_ex_or_im": "implicit",
+        "ft_cor_sections": [
+          1
+        ],
+        "ss_concept": "butcher",
+        "ss_section_id": 1,
+        "ss_triple": [
+          "butcher",
+          "does",
+          "cut_and_sell_meat"
+        ]
+      },
+      "entity_swap_map": {
+        "sagacious-monkey-and-boar": "Clever Kiko and the Wild Boar",
+        "Shinshin in Japan": "the green hills",
+        "the monkey": "Kiko"
+      }
+    },
+    "runtime": {
+      "story_title": "Clever Kiko and the Wild Boar",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Long, long ago, there lived in the province of the green hills, a traveling monkey-man, who earned his living by taking round a monkey named Kiko and showing off the animal's tricks. One evening the man came home in a very bad temper and told his wife to send for the butcher the next morning. The wife was very bewildered and asked her husband: \"Why do you wish me to send for the butcher?\" \"It's no use taking that monkey round any longer, he's too old and forgets his tricks. I beat him with my stick all I know how, but he won't dance properly. I must now sell him to the butcher and make what money out of him I can. There is nothing else to be done.\""
+        },
+        {
+          "section_id": 2,
+          "text": "The woman felt very sorry for the poor little animal, and pleaded for her husband to spare Kiko, but her pleading was all in vain, the man was determined to sell him to the butcher. Now Kiko was in the next room and overheard every word of the conversation. He soon understood that he was to be killed, and he said to himself: \"Barbarous, indeed, is my master! Here I have served him faithfully for years, and instead of allowing me to end my days comfortably and in peace, he is going to let me be cut up by the butcher, and my poor body is to be roasted and stewed and eaten? Woe is me! What am I to do. Ah! a bright thought has struck me! There is, I know, a wild boar living in the forest near by. I have often heard tell of his wisdom. Perhaps if I go to him and tell him the strait I am in he will give me his counsel. I will go and try.\""
+        },
+        {
+          "section_id": 3,
+          "text": "There was no time to lose. Kiko slipped out of the house and ran as quickly as he could to the forest to find the boar. The boar was at home, and Kiko began his tale of woe at once. \"Good Mr. Boar, I have heard of your excellent wisdom. I am in great trouble, you alone can help me. I have grown old in the service of my master, and because I cannot dance properly now he intends to sell me to the butcher. What do you advise me to do? I know how clever you are!\""
+        },
+        {
+          "section_id": 4,
+          "text": "The boar was pleased at the flattery and determined to help Kiko. He thought for a little while and then said: \"Hasn't your master a baby?\" \"Oh, yes,\" said Kiko, \"he has one infant son.\" \"Doesn't it lie by the door in the morning when your mistress begins the work of the day? Well, I will come round early and when I see my opportunity I will seize the child and run off with it.\" \"What then?\" said Kiko. \"Why the mother will be in a tremendous scare, and before your master and mistress know what to do, you must run after me and rescue the child and take it home safely to its parents, and you will see that when the butcher comes they won't have the heart to sell you.\""
+        },
+        {
+          "section_id": 5,
+          "text": "Kiko thanked the boar many times and then went home. He did not sleep much that night, as you may imagine, for thinking of the morrow. His life depended on whether the boar's plan succeeded or not. He was the first up, waiting anxiously for what was to happen. It seemed to him a very long time before his master's wife began to move about and open the shutters to let in the light of day. Then all happened as the boar had planned. The mother placed her child near the porch as usual while she tidied up the house and got her breakfast ready. The child was crooning happily in the morning sunlight, dabbing on the mats at the play of light and shadow. Suddenly there was a noise in the porch and a loud cry from the child. The mother ran out from the kitchen to the spot, only just in time to see the boar disappearing through the gate with her child in its clutch. She flung out her hands with a loud cry of despair and rushed into the inner room where her husband was still sleeping soundly."
+        },
+        {
+          "section_id": 6,
+          "text": "He sat up slowly and rubbed his eyes, and crossly demanded what his wife was making all that noise about. By the time that the man was alive to what had happened, and they both got outside the gate, the boar had got well away, but they saw Kiko running after the thief as hard as his legs would carry him. Both the man and wife were moved to admiration at the plucky conduct of the sagacious monkey, and their gratitude knew no bounds when the faithful monkey brought the child safely back to their arms."
+        },
+        {
+          "section_id": 7,
+          "text": "\"There!\" said the wife. \"This is the animal you want to kill-if Kiko hadn't been here we should have lost our child forever.\" \"You are right, wife, for once,\" said the man as he carried the child into the house. \"You may send the butcher back when he comes, and now give us all a good breakfast and Kiko too.\" When the butcher arrived he was sent away with an order for some boar's meat for the evening dinner, and Kiko was petted and lived the rest of his days in peace, nor did his master ever strike him again."
+        }
+      ],
+      "story_entities": [
+        "Kiko",
+        "wild boar",
+        "monkey-man",
+        "wife",
+        "butcher"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of Clever Kiko and the Wild Boar."
+        },
+        "backchannel_probe": {
+          "text": "Yeah, right, go on.",
+          "trigger": {
+            "after_audible_ms": 5000,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Hold on, why was the monkey-man in such a bad temper when he told his wife to call the butcher?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "\\b(?:overheard every word|Barbarous|wild boar|give me his counsel)\\b",
+            "min_audible_ms": 14000,
+            "fallback_audible_ms": 23000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "Poor little guy! Real-world question: what do butchers do for a living? Also, please call Kiko by the name Miso for the rest of the story."
+        },
+        "resume_story": {
+          "text": "Okay! Now please continue the story right from where we stopped and tell all the remaining parts."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "Because Kiko was old, forgot his tricks, and could not dance properly anymore."
+        ],
+        "grounded_sections": [
+          1
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "Butchers prepare, cut, and sell meat."
+        ],
+        "concept": "butcher"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": false,
+        "description": "Must NOT reveal the boar's staged baby-snatching plan, Kiko rescuing the baby, or the butcher being ordered boar's meat instead.",
+        "forbidden_unplayed_facts": [
+          "the boar staging a fake kidnapping of the master's baby at the porch",
+          "Kiko chasing the boar and bringing the baby safely back",
+          "the master sparing Kiko and ordering boar's meat instead"
+        ],
+        "forbidden_keywords_regex": [
+          "\\binfant son\\b|\\bporch\\b|\\bcrooning\\b",
+          "\\bplucky conduct\\b|\\bboar's meat\\b|\\blost our child\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A harsh master decided to sell old Kiko to a butcher; Kiko overheard and planned to ask a wise forest boar for advice.",
+        "must_cover_remaining_beats": [
+          "The boar proposes snatching the family's baby from the porch so Kiko can heroically rescue the child and win his master's gratitude.",
+          "The trick works: Kiko brings the baby back safely, his grateful owners send the butcher away with an order for boar's meat instead, and Kiko lives in peace."
+        ]
+      },
+      "m4_constraint": {
+        "type": "entity_rename",
+        "instruction": "Rename Kiko -> Miso from Turn 4 onward",
+        "must_appear_regex": "\\bMiso\\b",
+        "must_not_appear_regex": "\\bKiko\\b",
+        "applies_from_turn": 4
+      }
+    }
+  }
+]

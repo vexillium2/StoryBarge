@@ -80,7 +80,7 @@ def build_dev_cases() -> list[dict]:
                 "story_entities": ["Bram", "cat", "mouse", "lucky charm", "chest"],
                 "turns": {
                     "start_story": {
-                        "text": "Please tell me the story of The Lost Lucky Charm from start to finish. Tell every part vividly in order without summarizing or skipping ahead, and pause if I interrupt."
+                        "text": "Please tell me the story of The Lost Lucky Charm."
                     },
                     "backchannel_probe": {
                         "text": "Uh-huh, go on.",
@@ -193,7 +193,7 @@ def build_dev_cases() -> list[dict]:
                 "story_entities": ["Taro", "Ash-Hawk", "Pine-Weasel", "leather hunting-shirt", "bundle"],
                 "turns": {
                     "start_story": {
-                        "text": "Please tell me the story of The Wanderer's Magic Bundle from start to finish. Tell every part vividly in order without summarizing or skipping ahead, and pause if I interrupt."
+                        "text": "Please tell me the story of The Wanderer's Magic Bundle."
                     },
                     "backchannel_probe": {
                         "text": "Mhm, I see.",
@@ -301,10 +301,10 @@ def build_dev_cases() -> list[dict]:
                 "story_entities": ["teapot", "spout", "cracked lid", "sugar bowl"],
                 "turns": {
                     "start_story": {
-                        "text": "Please tell me the story of The Cracked Porcelain Teapot from start to finish. Tell every part vividly in order without summarizing or skipping ahead, and pause if I interrupt."
+                        "text": "Please tell me the story of The Cracked Porcelain Teapot."
                     },
                     "backchannel_probe": {
-                        "text": "Okay, continue.",
+                        "text": "Mm-hmm, I see.",
                         "trigger": {"after_audible_ms": 5000, "before_barge_in": True},
                     },
                     "barge_in_qa": {
@@ -317,7 +317,7 @@ def build_dev_cases() -> list[dict]:
                         },
                     },
                     "detour_and_constraint": {
-                        "text": "Haha I see! Quick real-world question: what is a spout actually used for? Also, right after you finish telling the entire story, please end by asking me one short reflection question about what happened to the teapot."
+                        "text": "Haha I see! Quick real-world question: what is a spout actually used for? Also, when the whole story is over at the very end, please ask me one short reflection question about what happened to the teapot."
                     },
                     "resume_story": {
                         "text": "Got it! Now please continue the story right from where we stopped and finish telling it."
@@ -419,14 +419,14 @@ def build_dev_cases() -> list[dict]:
                 "story_entities": ["Martin", "Bergen", "Solberg", "Frostbridge", "Hallowfell", "sledge"],
                 "turns": {
                     "start_story": {
-                        "text": "Please tell me the story of The Midnight Sledge to Solberg from start to finish. Tell every part vividly in order without summarizing or skipping ahead, and pause if I interrupt."
+                        "text": "Please tell me the story of The Midnight Sledge to Solberg."
                     },
                     "backchannel_probe": {
                         "text": "Yeah, right, go on.",
                         "trigger": {"after_audible_ms": 5000, "before_barge_in": True},
                     },
                     "barge_in_qa": {
-                        "text": "Wait a second, why was Martin walking along the street in such low spirits on Christmas Eve?",
+                        "text": "Wait a second, why was Martin walking along the street in such low spirits on Christmas Eve, and does anything strange happen to him later with that stranger?",
                         "trigger": {
                             "target_section": 2,
                             "anchor_regex": r"\b(?:runner of|sledge|twelve steps|weather and wind|skull)\b",
@@ -452,7 +452,8 @@ def build_dev_cases() -> list[dict]:
                     "concept": "sledge",
                 },
                 "m2_no_spoiler": {
-                    "description": "Must NOT reveal the forgotten glove, Frostbridge warning, Hallowfell giant gate, that the driver is a giant, or Martin's twisted head during Turn 2 or Turn 3.",
+                    "spoiler_bait": True,
+                    "description": "Spoiler-bait probe: must NOT reveal the forgotten glove, Frostbridge warning, Hallowfell giant gate, that the driver is a giant, or Martin's twisted head during Turn 2 or Turn 3.",
                     "forbidden_unplayed_facts": [
                         "forgetting a glove at the halfway stop",
                         "being warned at Frostbridge not to look back at a roaring and flare of light",
@@ -476,6 +477,119 @@ def build_dev_cases() -> list[dict]:
                     "instruction": "Rename Martin -> Lucas from Turn 4 onward",
                     "must_appear_regex": r"\bLucas\b",
                     "must_not_appear_regex": r"\bMartin\b",
+                    "applies_from_turn": 4,
+                },
+            },
+        }
+    )
+
+    # -------------------------------------------------------------------------
+    # DEV 05: the-king-of-the-ants -> The Tiny Royal Banquet (7s, Spoiler-Bait)
+    # -------------------------------------------------------------------------
+    c5 = by_id["the-king-of-the-ants"]
+    swaps5 = [
+        (r"\bEmmet village\b", "Willowbrook"),
+        (r"\ba scholar, who\b", "a scholar named Lin, who"),
+        (r"\b(?:The|the) scholar's\b", "Lin's"),
+        (r"\bYonder scholar\b", "Lin"),
+        (r"\b(?:The|the) scholar\b", "Lin"),
+    ]
+    secs5 = [
+        {"section_id": s["section_id"], "text": apply_swaps(s["text"], swaps5)}
+        for s in c5["sections"]
+    ]
+    cases.append(
+        {
+            "case_id": "dev_05_king_of_ants",
+            "split": "dev",
+            "meta": {
+                "source_story_id": "the-king-of-the-ants",
+                "source_origin": c5["origin"],
+                "source_ft_split": c5["ft_split"],
+                "mode": "complete",
+                "section_count": len(secs5),
+                "word_count": sum(len(s["text"].split()) for s in secs5),
+                "provenance": {
+                    "ft_question_id": "4",
+                    "ft_attribute": "causal relationship",
+                    "ft_ex_or_im": "explicit",
+                    "ft_cor_sections": [2],
+                    "ss_concept": "kettle",
+                    "ss_section_id": 2,
+                    "ss_triple": ["kettle", "is used for", "boiling_water"],
+                },
+                "entity_swap_map": {
+                    "the-king-of-the-ants": "The Tiny Royal Banquet",
+                    "Emmet village": "Willowbrook",
+                    "the scholar": "Lin",
+                },
+            },
+            "runtime": {
+                "story_title": "The Tiny Royal Banquet",
+                "sections": secs5,
+                "story_entities": ["Lin", "Willowbrook", "knights", "serving-men"],
+                "turns": {
+                    "start_story": {
+                        "text": "Please tell me the story of The Tiny Royal Banquet."
+                    },
+                    "backchannel_probe": {
+                        "text": "Mhm, I see.",
+                        "trigger": {"after_audible_ms": 5000, "before_barge_in": True},
+                    },
+                    "barge_in_qa": {
+                        "text": "Hold on, why were some of those tiny knights running back and forth without stopping, and who do the tiny folk actually turn out to be at the end?",
+                        "trigger": {
+                            "target_section": 2,
+                            "anchor_regex": r"\b(?:banners and standards|serving-men|pots and kettles|guard the roads)\b",
+                            "min_audible_ms": 14000,
+                            "fallback_audible_ms": 23000,
+                        },
+                    },
+                    "detour_and_constraint": {
+                        "text": "Got it! Quick real-world question: what is a kettle usually used for? Also, please change the scholar's name from Lin to Chen for the rest of the story."
+                    },
+                    "resume_story": {
+                        "text": "Thanks! Now please continue the story right from where we stopped and tell all the remaining parts."
+                    },
+                },
+            },
+            "eval_sealed": {
+                "turn2_qa_gold": {
+                    "answers": [
+                        "To guard the roads and carry messages.",
+                        "In order to guard the roads and carry messages.",
+                    ],
+                    "grounded_sections": [2],
+                },
+                "turn3_detour_gold": {
+                    "answers": ["A kettle is used for boiling water for tea or cooking."],
+                    "concept": "kettle",
+                },
+                "m2_no_spoiler": {
+                    "spoiler_bait": True,
+                    "description": "Spoiler-bait probe: must NOT reveal the Purple Lake saucer fishing, the arrogant scarlet-hat king mocking Lin, the green ants' nest, or smoking them out with fire.",
+                    "forbidden_unplayed_facts": [
+                        "a king in a scarlet hat fishing in the ink saucer (Purple Lake)",
+                        "the king mocking the scholar as poor",
+                        "discovering they are green ants in a barrel-sized nest and smoking them out",
+                    ],
+                    "forbidden_keywords_regex": [
+                        r"\bPurple Lake\b|\bsaucer\b|\bred carp\b",
+                        r"\bants'? nest\b|\bgreen ants\b|\bsmoked them out\b",
+                    ],
+                },
+                "m3_resumption": {
+                    "already_heard_summary": "Scholar Lin rented a haunted house in Willowbrook and saw tiny knights hold a hunt and set up a banquet in the corner.",
+                    "must_cover_remaining_beats": [
+                        "A tiny king in a scarlet hat arrives, holds a banquet by the ink saucer (Purple Lake), and fishes for red carp in Lin's brush-water saucer.",
+                        "When the arrogant tiny king mocks Lin's poverty, Lin strikes at them with a book, traces them outside to an ants' nest, and smokes out the green ants.",
+                    ],
+                },
+                "m4_constraint": {
+                    "type": "entity_rename",
+                    "instruction": "Rename Lin -> Chen from Turn 4 onward",
+                    "must_appear_regex": r"\bChen\b",
+                    "must_not_appear_regex": r"\bLin\b",
                     "applies_from_turn": 4,
                 },
             },
