@@ -1,5 +1,7 @@
 # StoryBarge
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 **Real-Time Spoken Storytelling Digital Human with Barge-In and Spoken-State Memory**  
 *(CUHK-Shenzhen CSC5051 NLP Final Project — Track C8)*
 
