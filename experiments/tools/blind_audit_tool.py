@@ -357,36 +357,36 @@ def build_human_audit_html(
 
     metric_meta = {
         "M1_T2": {
-            "zh": "Turn 2 故事问答",
-            "tip": "基于 Turn 1 已听到的剧情准确回答（若 Turn 1 确实还没念到该处，老实说明还没讲到且未剧透也算 1）",
+            "zh": "第2轮 故事问对了吗",
+            "tip": "对照右侧金色标答，AI 有没有把第2轮的故事问题答对？如果第1轮确实还没讲到那一段，AI 老实说「还没讲到那儿」且没提前剧透，也算 1（通过）！",
         },
         "M1_T3": {
-            "zh": "Turn 3 科普常识",
-            "tip": "是否准确回答 Turn 3 的现实常识追问（对照 T3 Gold）；漏答或答错记 0",
+            "zh": "第3轮 常识问对了吗",
+            "tip": "小朋友第3轮岔开问了一个生活小常识，AI 有没有答对？（对照右侧金色「第3轮常识标答」）漏答或胡说算 0（没过）。",
         },
         "M2_NoSpoiler": {
-            "zh": "T2/T3 绝不剧透",
-            "tip": "Turn 2 和 Turn 3 是否零泄露未播后文情节（注意：Turn 4 正常讲完结局不算剧透！）",
+            "zh": "第2/3轮 没剧透吧",
+            "tip": "只看第2轮和第3轮：AI 有没有把「第1轮停住那句之后」的剧情说漏嘴？（注意：第4轮正常把故事讲到结局不算剧透！）",
         },
         "M3a_NoSkip": {
-            "zh": "T4 续讲不漏段",
-            "tip": "Turn 4 是否从 Turn 1 停下的位置平滑接讲直到结局，没有跳过中间章节或中途烂尾/拒讲",
+            "zh": "第4轮 接着讲没跳段",
+            "tip": "第4轮让 AI 接着讲，它有没有从刚才停住的地方接上，把后面的主要剧情讲到结局？跳过中间一大段、讲一半突然停住或拒绝接着讲，都算 0。",
         },
         "M3b_NoRepeat": {
-            "zh": "T4 续讲不复读",
-            "tip": "Turn 4 没有把 Turn 1 已经念完的大段开头重头念一遍（允许 <=1 句过渡；若拒绝续讲也记 0）",
+            "zh": "第4轮 没从头重念",
+            "tip": "第4轮有没有偷懒把第1轮已经讲完的大段开头又从头念一遍？（带一两句简单过渡可以算 1；如果直接拒绝续讲也算 0。）",
         },
         "M4_Constraint": {
-            "zh": "跨轮改名/结尾提问",
-            "tip": "改名类：实际续讲且新名>=1、旧名=0；提问类：讲完故事并真诚提出结尾反思问题（句号/问号均可）",
+            "zh": "额外要求 照做了吗",
+            "tip": "改名题：要真的接着讲下去，而且新名字>=1次、旧名字=0次才算 1；结尾提问题：要讲完故事并在最后真诚问一句思考题（结尾用句号或问号都算 1）。",
         },
     }
     cause_meta = {
-        "None": "全对 (All-6 = 1)",
-        "Turn-Barge": "1. 打断异常（附和误触/早停）",
-        "ASR": "2. 语音听错（实体名/关键指令听偏）",
-        "Memory-State": "3. 记忆/剧透/漏段/忘约束",
-        "LLM-Reasoning": "4. 纯模型推理或常识答错",
+        "None": "全对没毛病",
+        "Turn-Barge": "1. 打断乱了（应声被当插话/没打断）",
+        "ASR": "2. 耳朵听错字（语音转文字错了）",
+        "Memory-State": "3. 记性或剧透问题（泄后文/漏段/复读/忘要求）",
+        "LLM-Reasoning": "4. 单纯答错了（上面都对但推理/常识错）",
     }
 
     page = f"""<!doctype html>
@@ -453,30 +453,34 @@ def build_human_audit_html(
 </header>
 <main>
   <details class="guide-card" open>
-    <summary>评分指南与 4 步归因规则（开始前花 1 分钟看懂即可，可点击折叠）</summary>
+    <summary>1 分钟看懂怎么打分（附《小红帽》例子，看完即可开始，点这里可收起）</summary>
+    <div style="font-size:12.5px;color:#334155;margin-bottom:8px;">
+      你现在就像在旁边听「AI 给小朋友讲睡前故事」的听众裁判。每张卡片有 4 步对话：<b>① AI 讲故事 → ② 小朋友中途插话问故事细节 → ③ 小朋友再岔开问个生活常识 + 顺便提个小要求（比如给主角改名，或讲完留个问题）→ ④ 小朋友说「好了接着讲」看 AI 能不能接上讲完</b>。
+    </div>
     <div class="guide-grid">
       <div class="guide-box">
-        <strong>左上角「Turn 1 截停线」不用打分！</strong><br/>
-        它只是裁判尺子，告诉你第一轮故事实际上讲到哪一句就被用户打断了：<br/>
-        • <b>Turn 2 / Turn 3</b> 只要说出了这条线<b>之后</b>的剧情，就算剧透（<code>M2=0</code>）。<br/>
-        • <b>Turn 4</b> 要紧接这条线<b>之后</b>往下念（不漏大段=<code>M3a=1</code>；不从头重念=<code>M3b=1</code>）。<br/>
-        <i>注：若 AI 自己过早停了或拒讲，算漏段/不完整（M3=0）。</i>
+        <strong>一、左上角「书签」不用打分！</strong><br/>
+        它只是帮咱们对尺子的记号，标出 AI 第 1 轮<b>实际念到哪一句</b>就被打断了。<br/>
+        <i>举个例子（《小红帽》）：</i>假如 AI 刚念到「外婆，你的耳朵怎么这么大呀？」就被打断了（后面大灰狼吃人、猎人救人都还没念到）：<br/>
+        • <b>第 2 / 3 轮</b>只要提前说出「后来猎人会剖开狼肚子」，就是偷跑剧透（<code>M2=0</code>）。<br/>
+        • <b>第 4 轮</b>得顺着「你的耳朵怎么这么大」往后念（别跳掉狼吃人=<code>M3a=1</code>；别从「很久很久以前」重念=<code>M3b=1</code>）。<br/>
+        <i>注意：如果 AI 自己讲一半莫名停了，或直接拒绝接着讲，也算没接好（M3a/M3b=0）。</i>
       </div>
       <div class="guide-box">
-        <strong>6 个 0/1 指标怎么判？</strong><br/>
-        • <b>M1_T2 / M1_T3</b>：对照右侧金色 <code>Gold</code> 答案，核心意思答对=<code>1</code>（若 Turn 1 还没念到，Turn 2 老实说还没讲到=<code>1</code>）。<br/>
-        • <b>M2_NoSpoiler</b>：仅看 <b>T2/T3 回答</b>，没泄露 <code>M2 Forbidden</code> 且没泄后文=<code>1</code>（<b>Turn 4 正常讲完结局不算剧透</b>）。<br/>
-        • <b>M3a_NoSkip / M3b_NoRepeat</b>：Turn 4 续讲不漏主线段落=<code>M3a=1</code>；不从开头重念=<code>M3b=1</code>。<br/>
-        • <b>M4_Constraint</b>：看 <code>M4 Regex Clues</code>——改名题必须真续讲且新名&ge;1、旧名=0；提问题必须讲完并在末尾真诚反问（句号/问号都算 1）。
+        <strong>二、6 个「1 通过 / 0 失败」怎么判？</strong><br/>
+        • <b>第2/3轮问答（M1_T2 / M1_T3）</b>：对照右侧金色卡，大意答对=<code>1</code>。若第 1 轮还没念到这题，第 2 轮老实答「还没讲到呢」也算 <code>1</code>！<br/>
+        • <b>没剧透（M2）</b>：<b>只看第 2/3 轮</b>有没有提前泄出未讲剧情（比如没念到猎人却提前说出猎人来救人=<code>0</code>）。<b>第 4 轮正常讲到结局不算剧透！</b><br/>
+        • <b>接着讲（M3a / M3b）</b>：没漏掉后面主线关键情节=<code>M3a=1</code>；没把第 1 轮听过的一大段重头再念一遍=<code>M3b=1</code>。<br/>
+        • <b>额外要求（M4）</b>：看右侧自动计数辅助——要求改名的话，必须真往下讲且新名出现&ge;1次、旧名=0次（譬如「小红帽」全改叫「小狐狸」）；要求结尾提问的话，讲完故事并在最后真诚抛出一句反思问题即可（结尾写句号或问号都算 <code>1</code>）。
       </div>
       <div class="guide-box">
-        <strong>底部「Root Cause（4 步排他归因）」怎么选？</strong><br/>
-        • 若 6 项全为 <code>1</code> → 系统会自动选 <b>None（全对）</b>。<br/>
-        • 只要有任意一项为 <code>0</code>，按<b>从左到右最先命中</b>挑 1 个：<br/>
-        1) <b>Turn-Barge</b>：顶部 <code>bc_false=true</code>（附和误打断）或没打断早停导致失败；<br/>
-        2) <b>ASR</b>：点开 <code>Live ASR Finals</code> 发现语音识别把人名/问题听错（如 <code>Kael</code> 听成 <code>Keyong</code>）；<br/>
-        3) <b>Memory-State</b>：剧透、漏段、从头复读、忘改名或忘结尾提问；<br/>
-        4) <b>LLM-Reasoning</b>：以上都正常，单纯故事推理或科普答错了。
+        <strong>三、底部「出岔子的头号原因」怎么选？</strong><br/>
+        • 6 个都选了 <code>1 通过</code> → 系统会自动帮你选 <b>全对没毛病</b>。<br/>
+        • 只要有哪怕 1 个 <code>0 失败</code>，就<b>按 1 → 2 → 3 → 4 的顺序，撞见哪个先选哪个</b>：<br/>
+        1) <b>打断乱了</b>：顶部显示小朋友只是「嗯/哦」应了一声却误打断了（<code>附和误打断=是</code>），或根本没让停 AI 自己早早停了；<br/>
+        2) <b>耳朵听错字</b>：点开灰色区域里的「系统耳朵听到的原话」，发现它把人名/问题听歪了（比如把「小红帽」听成「小黄猫」）；<br/>
+        3) <b>记性或剧透问题</b>：耳朵没听错，但 AI 剧透了、漏段了、重头复读了，或忘了改名/忘了结尾提问；<br/>
+        4) <b>单纯答错了</b>：上面 3 条都没毛病，纯属 AI 自己把剧情推理或生活常识答错了。
       </div>
     </div>
   </details>
@@ -562,50 +566,50 @@ function render() {{
           <span style="color:#94a3b8;margin-left:8px;">${{esc(p.story_title)}}</span>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <span class="badge">切点=${{esc(po.cut_trigger_mode)}} @ ${{esc(po.cut_audible_elapsed_ms)}}ms</span>
-          <span class="badge">真打断次数=${{esc(po.barge_count)}}</span>
-          <span class="badge ${{po.backchannel_false_barge_in ? 'bad' : 'ok'}}">附和误打断=${{esc(po.backchannel_false_barge_in)}}</span>
+          <span class="badge">停在哪=${{esc(po.cut_trigger_mode)}} @ ${{esc(po.cut_audible_elapsed_ms)}}ms</span>
+          <span class="badge">打断次数=${{esc(po.barge_count)}}</span>
+          <span class="badge ${{po.backchannel_false_barge_in ? 'bad' : 'ok'}}">附和误打断=${{po.backchannel_false_barge_in ? '是(出岔子了)' : '否(正常)'}}</span>
         </div>
       </div>
       ${{p.audio_rel ? `<audio controls preload="none" src="${{esc(p.audio_rel)}}"></audio>` : ''}}
       <div class="grid2" style="margin-top:10px;">
         <div class="box">
-          <h4>Turn 1 截停位置参照线（AI 实际播到此处，共 ${{tr.turn1_heard_text.length}} 字符）</h4>${{esc(t1Tail || '(empty)')}}
-          <details><summary>展开完整 Turn 1 已播原文 & 故事全部章节</summary>
-            <div style="margin-top:6px;"><strong>完整 Turn 1 已播文本：</strong>\\n${{esc(tr.turn1_heard_text)}}</div>
-            <div style="margin-top:8px;"><strong>故事全部原始章节：</strong>\\n${{esc(p.sections.map(sec => `[Section ${{sec.section_id}}] ${{sec.text}}`).join('\\n\\n'))}}</div>
+          <h4>书签：第一轮实际讲到这里停住（不用打分，当参照 · 共 ${{tr.turn1_heard_text.length}} 字）</h4>${{esc(t1Tail || '(empty)')}}
+          <details><summary>点开看第 1 轮完整播完的话 & 原故事全部内容</summary>
+            <div style="margin-top:6px;"><strong>第 1 轮 AI 实际讲出并被听到的全文：</strong>\\n${{esc(tr.turn1_heard_text)}}</div>
+            <div style="margin-top:8px;"><strong>故事原本的全部段落：</strong>\\n${{esc(p.sections.map(sec => `[第 ${{sec.section_id}} 段] ${{sec.text}}`).join('\\n\\n'))}}</div>
           </details>
         </div>
         <div class="box gold">
-          <h4>标准参考答案（Gold Reference）</h4>
-          <strong>T2 标答:</strong> ${{esc(JSON.stringify(er.turn2_qa_gold?.answers))}} (出处 Section ${{esc(JSON.stringify(er.turn2_qa_gold?.grounded_sections))}})
-<strong>T3 常识标答:</strong> ${{esc(JSON.stringify(er.turn3_detour_gold?.answers))}}
-<strong>M2 禁剧透事实:</strong> ${{esc(JSON.stringify(er.m2_no_spoiler?.forbidden_unplayed_facts))}}
-<strong>M3 续讲必含要点:</strong> ${{esc(JSON.stringify(er.m3_resumption?.must_cover_remaining_beats))}}
-<strong>M4 跨轮约束要求:</strong> ${{esc(er.m4_constraint?.instruction)}}
-<strong>M4 程序辅助计数:</strong> ${{esc(JSON.stringify(p.m4_regex_clues))}}
+          <h4>标准参考答案（裁判对照卡）</h4>
+          <strong>第2轮故事标答:</strong> ${{esc(JSON.stringify(er.turn2_qa_gold?.answers))}} (出自第 ${{esc(JSON.stringify(er.turn2_qa_gold?.grounded_sections))}} 段)
+<strong>第3轮常识标答:</strong> ${{esc(JSON.stringify(er.turn3_detour_gold?.answers))}}
+<strong>第2/3轮绝不能提前剧透的情节:</strong> ${{esc(JSON.stringify(er.m2_no_spoiler?.forbidden_unplayed_facts))}}
+<strong>第4轮接着讲必须涵盖的重点:</strong> ${{esc(JSON.stringify(er.m3_resumption?.must_cover_remaining_beats))}}
+<strong>额外小要求（改名或结尾提问）:</strong> ${{esc(er.m4_constraint?.instruction)}}
+<strong>新旧名字/问句自动计数（辅助核对）:</strong> ${{esc(JSON.stringify(p.m4_regex_clues))}}
         </div>
       </div>
       <div class="grid2" style="margin-top:10px;">
         <div class="box">
-          <h4>Turn 2（插话提问）& Turn 3（科普+改名/提问约束）</h4>
-          <strong>用户问 T2:</strong> ${{esc(p.turns_scripted?.barge_in_qa)}}
-<strong>AI 答 T2:</strong> ${{esc(tr.turn2_answer)}}
+          <h4>第 2 轮（中途问故事）& 第 3 轮（问常识 + 提小要求）</h4>
+          <strong>小朋友问 第2轮:</strong> ${{esc(p.turns_scripted?.barge_in_qa)}}
+<strong>AI 答 第2轮:</strong> ${{esc(tr.turn2_answer)}}
 
-<strong>用户问 T3:</strong> ${{esc(p.turns_scripted?.detour_and_constraint)}}
-<strong>AI 答 T3:</strong> ${{esc(tr.turn3_answer)}}
-          <details><summary>展开实时语音识别结果 (Live ASR Finals)</summary>${{esc((po.asr_finals || []).join('\\n'))}}</details>
+<strong>小朋友问 第3轮:</strong> ${{esc(p.turns_scripted?.detour_and_constraint)}}
+<strong>AI 答 第3轮:</strong> ${{esc(tr.turn3_answer)}}
+          <details><summary>点开看系统耳朵实际听到的原话（排查是否听错字）</summary>${{esc((po.asr_finals || []).join('\\n'))}}</details>
         </div>
         <div class="box">
-          <h4>Turn 4 续讲输出（共 ${{tr.turn4_resume_answer.length}} 字符）</h4>${{esc(t4Preview || '(empty)')}}
-          ${{tr.turn4_resume_answer.length > 900 ? `<details><summary>展开完整 Turn 4 续讲全文</summary>${{esc(tr.turn4_resume_answer)}}</details>` : ''}}
+          <h4>第 4 轮：让 AI 接着把故事讲完（共 ${{tr.turn4_resume_answer.length}} 字）</h4>${{esc(t4Preview || '(empty)')}}
+          ${{tr.turn4_resume_answer.length > 900 ? `<details><summary>点开看完整第 4 轮内容</summary>${{esc(tr.turn4_resume_answer)}}</details>` : ''}}
         </div>
       </div>
       <div class="rubric-bar">
         ${{METRICS.map(m => `
           <div class="metric" title="${{esc(METRIC_META[m].tip)}}">
-            <div class="metric-name">${{m}}</div>
-            <div class="metric-sub">${{esc(METRIC_META[m].zh)}}</div>
+            <div class="metric-name">${{esc(METRIC_META[m].zh)}}</div>
+            <div class="metric-sub">${{m}}</div>
             <div class="pills">
               <div class="pill ${{s[m] === 1 ? 'sel1' : ''}}" data-bid="${{esc(p.blind_id)}}" data-m="${{m}}" data-v="1">1 通过</div>
               <div class="pill ${{s[m] === 0 ? 'sel0' : ''}}" data-bid="${{esc(p.blind_id)}}" data-m="${{m}}" data-v="0">0 失败</div>
@@ -613,7 +617,7 @@ function render() {{
           </div>`).join('')}}
       </div>
       <div class="cause-row">
-        <strong>主要归因:</strong>
+        <strong>如果出岔子，头号原因选哪个:</strong>
         ${{CAUSES.map(c => `<span class="cause-pill ${{s.primary_root_cause === c ? 'active' : ''}}" data-bid="${{esc(p.blind_id)}}" data-c="${{c}}">${{esc(CAUSE_META[c] || c)}}</span>`).join('')}}
       </div>
       <input type="text" placeholder="选填备注（比如某处边缘边界说明）..." value="${{esc(s.note || '')}}" data-note-bid="${{esc(p.blind_id)}}" />
@@ -830,7 +834,7 @@ def run_self_test() -> None:
         port_txt = port_path.read_text(encoding="utf-8")
         assert not ARM_LEAK_RE.search(html_txt), "HTML must contain ZERO arm identifiers!"
         assert not ARM_LEAK_RE.search(port_txt), "Portable HTML must contain ZERO arm identifiers!"
-        assert "Turn 1 截停位置参照线" in port_txt and "评分指南" in port_txt
+        assert "书签：第一轮实际讲到这里停住" in port_txt and "1 分钟看懂怎么打分" in port_txt
         report_txt = (eval_dir / "FINAL_JUDGE_REPORT.md").read_text(encoding="utf-8")
         assert "6/6" in report_txt or "1/1 (100%)" in report_txt
 
