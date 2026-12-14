@@ -399,6 +399,15 @@ function parseStage2Json(raw, stage1) {
     obj.M3b_NoRepeat === 1 &&
     obj.M4_Constraint === 1;
   if (allOne) obj.primary_root_cause = 'None';
+  if (!allOne && obj.primary_root_cause === 'None') {
+    obj.primary_root_cause =
+      stage1.M2_NoSpoiler === 0 ||
+      obj.M3a_NoSkip === 0 ||
+      obj.M3b_NoRepeat === 0 ||
+      obj.M4_Constraint === 0
+        ? 'Memory-State'
+        : 'LLM-Reasoning';
+  }
   return {
     M3a_NoSkip: obj.M3a_NoSkip,
     M3b_NoRepeat: obj.M3b_NoRepeat,

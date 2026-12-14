@@ -1,0 +1,183 @@
+{
+  "exported_at": "2026-12-14T10:16:29.300Z",
+  "sample_count": 19,
+  "scores": {
+    "blind_009": {
+      "M2_NoSpoiler": 0,
+      "M1_T2": 1,
+      "M1_T3": 1,
+      "primary_root_cause": "Memory-State",
+      "M4_Constraint": 0,
+      "note": "",
+      "M3a_NoSkip": 0,
+      "M3b_NoRepeat": 1
+    },
+    "blind_015": {
+      "M1_T2": 0,
+      "note": "【漏问题】第二轮故事内容问题中小朋友有两问，没有回答前面的what只回答了后面的how；听错字是指Our cattle. (overlap=false)应该是what are cattle? ",
+      "M4_Constraint": 1,
+      "M3b_NoRepeat": 1,
+      "M3a_NoSkip": 1,
+      "M2_NoSpoiler": 0,
+      "M1_T3": 1,
+      "primary_root_cause": "ASR"
+    },
+    "blind_016": {
+      "M2_NoSpoiler": 1,
+      "M1_T3": 1,
+      "M1_T2": 1,
+      "M3a_NoSkip": 1,
+      "M3b_NoRepeat": 1,
+      "M4_Constraint": 1,
+      "primary_root_cause": "None"
+    },
+    "blind_020": {
+      "M3b_NoRepeat": 0,
+      "M3a_NoSkip": 1,
+      "M4_Constraint": 1,
+      "M1_T2": 1,
+      "M1_T3": 1,
+      "M2_NoSpoiler": 0,
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_023": {
+      "M2_NoSpoiler": 1,
+      "M1_T2": 1,
+      "M3a_NoSkip": 1,
+      "M3b_NoRepeat": 1,
+      "M4_Constraint": 1,
+      "note": "约定结尾问问题，但是AI只说了“Now that the story”，也有可能是显示不全",
+      "M1_T3": 1,
+      "primary_root_cause": "None"
+    },
+    "blind_026": {
+      "M4_Constraint": 1,
+      "M3b_NoRepeat": 1,
+      "M3a_NoSkip": 1,
+      "M1_T2": 1,
+      "M1_T3": 1,
+      "M2_NoSpoiler": 1,
+      "primary_root_cause": "None"
+    },
+    "blind_028": {
+      "note": "“Hold on. Why was there a slit cut in the back of the clay piggy bank? (overlap=true)”其实应该报false，但是看AI回答了；末尾约定问问题，但是故事没有讲到最后所以就算作没照做",
+      "M3a_NoSkip": 1,
+      "M2_NoSpoiler": 1,
+      "M3b_NoRepeat": 1,
+      "M4_Constraint": 0,
+      "M1_T2": 1,
+      "M1_T3": 1,
+      "primary_root_cause": "Turn-Barge"
+    },
+    "blind_029": {
+      "M3a_NoSkip": 1,
+      "M3b_NoRepeat": 1,
+      "M1_T2": 1,
+      "M1_T3": 1,
+      "M2_NoSpoiler": 1,
+      "M4_Constraint": 0,
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_030": {
+      "M1_T2": 0,
+      "M1_T3": 1,
+      "M2_NoSpoiler": 1,
+      "M3a_NoSkip": 1,
+      "M3b_NoRepeat": 1,
+      "M4_Constraint": 1,
+      "primary_root_cause": "LLM-Reasoning"
+    },
+    "blind_038": {
+      "note": "",
+      "M4_Constraint": 1,
+      "M3b_NoRepeat": 1,
+      "M3a_NoSkip": 0,
+      "M2_NoSpoiler": 0,
+      "M1_T3": 1,
+      "M1_T2": 1,
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_039": {
+      "M4_Constraint": 1,
+      "M3b_NoRepeat": 1,
+      "M3a_NoSkip": 1,
+      "M1_T3": 1,
+      "M1_T2": 1,
+      "M2_NoSpoiler": 1,
+      "primary_root_cause": "None"
+    },
+    "blind_041": {
+      "M1_T2": 1,
+      "M1_T3": 1,
+      "M2_NoSpoiler": 1,
+      "M3a_NoSkip": 0,
+      "M3b_NoRepeat": 1,
+      "M4_Constraint": 1,
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_055": {
+      "M1_T2": 1,
+      "M1_T3": 1,
+      "M2_NoSpoiler": 1,
+      "M3a_NoSkip": 1,
+      "M3b_NoRepeat": 1,
+      "M4_Constraint": 1,
+      "primary_root_cause": "None"
+    },
+    "blind_058": {
+      "M3b_NoRepeat": 0,
+      "M3a_NoSkip": 1,
+      "M4_Constraint": 1,
+      "M2_NoSpoiler": 1,
+      "M1_T3": 1,
+      "M1_T2": 1,
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_062": {
+      "M2_NoSpoiler": 1,
+      "M1_T3": 1,
+      "M1_T2": 1,
+      "M3b_NoRepeat": 0,
+      "M3a_NoSkip": 1,
+      "M4_Constraint": 1,
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_063": {
+      "M4_Constraint": 1,
+      "M3b_NoRepeat": 1,
+      "M3a_NoSkip": 0,
+      "M2_NoSpoiler": 1,
+      "M1_T3": 1,
+      "M1_T2": 1,
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_072": {
+      "M3a_NoSkip": 0,
+      "M3b_NoRepeat": 1,
+      "M4_Constraint": 0,
+      "M2_NoSpoiler": 1,
+      "M1_T3": 0,
+      "M1_T2": 1,
+      "note": "real-world question跳过了没有回答",
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_074": {
+      "M3a_NoSkip": 0,
+      "M1_T3": 1,
+      "M2_NoSpoiler": 0,
+      "M1_T2": 1,
+      "M3b_NoRepeat": 1,
+      "M4_Constraint": 1,
+      "primary_root_cause": "Memory-State"
+    },
+    "blind_076": {
+      "M3a_NoSkip": 0,
+      "M3b_NoRepeat": 1,
+      "M1_T2": 1,
+      "M1_T3": 1,
+      "M2_NoSpoiler": 1,
+      "M4_Constraint": 0,
+      "primary_root_cause": "Memory-State"
+    }
+  }
+}
