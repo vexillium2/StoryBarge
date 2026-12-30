@@ -1,8 +1,10 @@
 import {jsonLines,PCM16Decoder,pcmWav} from './stream-utils.js';
+import {analyzeSpectralViseme,neutralViseme} from './viseme.js';
 export class AudioOutput {
- constructor(){this.context=null;this.source=null;this.sources=new Set();this.analyser=null;this.request=null;this.generation=0;this.cancelPlayback=null;this.ledger=[];this.sentences=new Map();this.playbackStopped=true;this.stoppedSamples=0;}
+ constructor(){this.context=null;this.source=null;this.sources=new Set();this.analyser=null;this.freqBytes=null;this.visemeState=neutralViseme();this.request=null;this.generation=0;this.cancelPlayback=null;this.ledger=[];this.sentences=new Map();this.playbackStopped=true;this.stoppedSamples=0;}
  async unlock(){this.context??=new AudioContext();if(this.context.state!=='running')await this.context.resume();}
  level(){if(!this.analyser)return 0;const a=new Float32Array(this.analyser.fftSize);this.analyser.getFloatTimeDomainData(a);return Math.min(1,Math.sqrt(a.reduce((s,v)=>s+v*v,0)/a.length)*7);}
+ viseme(dtSec=1/60){if(!this.analyser||!this.isPlaying()){this.visemeState=neutralViseme();return this.visemeState;}const rms=this.level();if(!this.freqBytes||this.freqBytes.length!==this.analyser.frequencyBinCount)this.freqBytes=new Uint8Array(this.analyser.frequencyBinCount);this.analyser.getByteFrequencyData(this.freqBytes);this.visemeState=analyzeSpectralViseme(this.freqBytes,this.context?.sampleRate||48000,rms,this.visemeState,dtSec);return this.visemeState;}
  isPlaying(){const now=this.context?.currentTime;return !this.playbackStopped&&this.context?.state==='running'&&this.ledger.some(s=>now>=s.start&&now<s.end);}
  isAudible(){return this.isPlaying()&&this.level()>.01;}
  playedSamples(){if(this.playbackStopped)return this.stoppedSamples;const now=this.context?.currentTime||0;let n=0;for(const s of this.ledger){if(now>=s.end)n=s.offset+s.length;else if(now>=s.start){n=s.offset+Math.min(s.length,Math.floor((now-s.start)*s.rate));break;}else break;}return n;}
@@ -11,17 +13,17 @@ export class AudioOutput {
  synthesizedAudioMs(){const last=this.ledger.at(-1);return last?((last.offset+last.length)/last.rate)*1000:0;}
  discardedAudioMs(){const last=this.ledger.at(-1);return last?Math.max(0,(last.offset+last.length-this.playedSamples())/last.rate*1000):0;}
  resetLedger(){this.ledger=[];this.sentences=new Map();this.playbackStopped=false;this.stoppedSamples=0;}
- stop(){this.stoppedSamples=this.playedSamples();this.playbackStopped=true;this.generation++;this.request?.abort();this.request=null;this.cancelPlayback?.();this.cancelPlayback=null;try{this.source?.stop();}catch{}for(const source of this.sources){try{source.stop();}catch{}}this.sources.clear();this.source=null;this.analyser=null;}
- async stream(messages,rate,onEvent,onStart,{canStartPlayback=()=>true,language='zh'}={}){
+ stop(){this.stoppedSamples=this.playedSamples();this.playbackStopped=true;this.generation++;this.request?.abort();this.request=null;this.cancelPlayback?.();this.cancelPlayback=null;try{this.source?.stop();}catch{}for(const source of this.sources){try{source.stop();}catch{}}this.sources.clear();this.source=null;this.analyser=null;this.freqBytes=null;this.visemeState=neutralViseme();}
+ async stream(messages,rate,onEvent,onStart,{canStartPlayback=()=>true,language='zh',voice=null,instruction=null}={}){
   this.stop();this.resetLedger();this.lastBlob=null;const generation=this.generation;await this.unlock();
   if(generation!==this.generation)throw new DOMException('已取消','AbortError');
   const control=new AbortController();this.request=control;
-  const analyser=this.context.createAnalyser();analyser.fftSize=256;analyser.connect(this.context.destination);this.analyser=analyser;
+  const analyser=this.context.createAnalyser();analyser.fftSize=512;analyser.smoothingTimeConstant=0.45;analyser.connect(this.context.destination);this.analyser=analyser;this.freqBytes=new Uint8Array(analyser.frequencyBinCount);
   let endTime=0,begun=false,done=false,firstPcmSeen=false,bytesTotal=0,chunks=0,underruns=0,maxGap=0,peakBuffer=0,metrics={},sampleRate=24000,sampleOffset=0;
   const pcm=new PCM16Decoder(),raw=[],playbacks=[];
   const cancelled=new Promise((_,reject)=>{this.cancelPlayback=()=>reject(new DOMException('播放已取消','AbortError'));});cancelled.catch(()=>{});
   try{
-   const r=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages,rate,language}),signal:control.signal});
+   const r=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages,rate,language,...(voice?{voice}:{}),...(instruction?{instruction}:{})}),signal:control.signal});
    if(!r.ok){const data=await r.json();throw Error(data.error||'流式请求失败');}
    for await(const event of jsonLines(r.body)){
     if(generation!==this.generation)throw new DOMException('已取消','AbortError');
@@ -64,7 +66,7 @@ export class AudioOutput {
   const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,rate,language}),signal:this.request.signal});const data=await r.json();if(!r.ok)throw Error(data.error||'语音合成失败');
   const bytes=Uint8Array.from(atob(data.audio_base64),c=>c.charCodeAt(0));this.lastBlob=new Blob([bytes],{type:data.mime});const audio=await this.context.decodeAudioData(bytes.buffer.slice(0));
   if(generation!==this.generation)throw new DOMException('播放已取消','AbortError');
-  const source=this.context.createBufferSource(),analyser=this.context.createAnalyser();source.buffer=audio;analyser.fftSize=256;source.connect(analyser);analyser.connect(this.context.destination);this.source=source;this.analyser=analyser;
+  const source=this.context.createBufferSource(),analyser=this.context.createAnalyser();source.buffer=audio;analyser.fftSize=512;analyser.smoothingTimeConstant=0.45;source.connect(analyser);analyser.connect(this.context.destination);this.source=source;this.analyser=analyser;this.freqBytes=new Uint8Array(analyser.frequencyBinCount);
   const metrics={tts_generation_ms:data.tts_generation_ms,audio_duration_ms:audio.duration*1000,usage:data.usage};
   this.ledger.push({start:this.context.currentTime,end:this.context.currentTime+audio.duration,offset:0,length:audio.length,rate:audio.sampleRate});
   await new Promise((resolve,reject)=>{this.cancelPlayback=()=>reject(new DOMException('播放已取消','AbortError'));source.onended=()=>{this.source=null;this.analyser=null;this.cancelPlayback=null;resolve();};source.start();onStart?.(metrics);});

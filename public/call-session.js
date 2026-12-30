@@ -190,7 +190,7 @@ export class CallSession{
        const t4=this.clock()+m.scheduled_delay_ms;run.e2e_first_audio_ms=t4-run.started;run.playback_latency_definition=run.latency_anchor+'-to-scheduled-WebAudio-start';const points=response.latencyPoints;points.T4=t4;run.latency_timestamps_ms={...points};const breakdown=latencyBreakdown(points.T0,points.T1,points.T2,points.T3,t4);if(breakdown){run.latency_breakdown=breakdown;run.latency_breakdown_clock='client-performance-now';}else run.latency_breakdown_status='missing_or_nonmonotonic_boundary';
       }
       this.onState('通话中 · AI正在说话');
-     },{language:this.language,canStartPlayback:()=>!this.serverSpeaking&&!(this.vad.active&&this.vad.segment_start>response.createdAt&&this.clock()-this.vad.segment_start<800)});
+     },{language:this.language,voice:this.options.voice||null,instruction:this.options.instruction||null,canStartPlayback:()=>!this.serverSpeaking&&!(this.vad.active&&this.vad.segment_start>response.createdAt&&this.clock()-this.vad.segment_start<800)});
      if(response.cancelReason)throw new DOMException('已取消','AbortError');
      if(metrics.answer!==response.windowText)throw Error('流式文字不完整');
      lastMetrics=metrics;
@@ -223,7 +223,7 @@ export class CallSession{
      else if(event.type==='tts_input_started')response.latencyPoints.T2??=this.clock();
      else if(event.type==='first_pcm_received')response.latencyPoints.T3??=this.clock();
      else if(event.type==='llm_done'){run.llm_ms=event.llm_ms;run.llm_first_token_ms=event.llm_first_token_ms;run.llm_usage=event.llm_usage;}
-    },m=>{if(response.cancelReason)return;const t4=this.clock()+m.scheduled_delay_ms;run.e2e_first_audio_ms=t4-run.started;run.playback_latency_definition=run.latency_anchor+'-to-scheduled-WebAudio-start';const points=response.latencyPoints;points.T4=t4;run.latency_timestamps_ms={...points};const breakdown=latencyBreakdown(points.T0,points.T1,points.T2,points.T3,t4);if(breakdown){run.latency_breakdown=breakdown;run.latency_breakdown_clock='client-performance-now';}else run.latency_breakdown_status='missing_or_nonmonotonic_boundary';this.onState('通话中 · AI正在说话');},{language:this.language,canStartPlayback:()=>!this.serverSpeaking&&!(this.vad.active&&this.vad.segment_start>response.createdAt&&this.clock()-this.vad.segment_start<800)});
+    },m=>{if(response.cancelReason)return;const t4=this.clock()+m.scheduled_delay_ms;run.e2e_first_audio_ms=t4-run.started;run.playback_latency_definition=run.latency_anchor+'-to-scheduled-WebAudio-start';const points=response.latencyPoints;points.T4=t4;run.latency_timestamps_ms={...points};const breakdown=latencyBreakdown(points.T0,points.T1,points.T2,points.T3,t4);if(breakdown){run.latency_breakdown=breakdown;run.latency_breakdown_clock='client-performance-now';}else run.latency_breakdown_status='missing_or_nonmonotonic_boundary';this.onState('通话中 · AI正在说话');},{language:this.language,voice:this.options.voice||null,instruction:this.options.instruction||null,canStartPlayback:()=>!this.serverSpeaking&&!(this.vad.active&&this.vad.segment_start>response.createdAt&&this.clock()-this.vad.segment_start<800)});
     if(response.cancelReason)throw new DOMException('已取消','AbortError');
     if(metrics.answer!==response.text)throw Error('流式文字不完整');const {type,...fields}=metrics;Object.assign(run,fields);
     run.played_audio_ms=Math.round(this.audio.playedAudioMs?.()??0);

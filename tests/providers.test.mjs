@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {config,publicConfig,recognize,synthesize,chat} from '../src/providers.mjs';
+import {EventEmitter} from 'node:events';
+import {config,publicConfig,recognize,synthesize,chat,ApiError} from '../src/providers.mjs';
+import {synthesizeCosyVoiceStream,weightedInstructionLength,validateCosyVoiceInstruction} from '../src/streaming.mjs';
 const c={url:'https://example.invalid/api',key:'secret-test',model:'fixture',voice:'fixture',kind:'openai'};
 test('public config never includes keys, and TTS requires voice',()=>{
  const cfg=config({HOSTED_API_KEY:'private',ASR_URL:'https://example.invalid',ASR_MODEL:'asr'});const p=publicConfig(cfg);
@@ -52,4 +54,105 @@ test('hosted WAV placeholder lengths are replaced with actual lengths',async()=>
 });
 test('missing credentials fail before network',async()=>{
  await assert.rejects(recognize({...c,key:''},Buffer.from('x'),()=>{throw Error('unexpected network');}),/未配置/);
+});
+test('synthesizeCosyVoiceStream collects PCM frames into valid 24kHz WAV with voice override',async()=>{
+ const pcm1=Buffer.from([0,0,0,64]),pcm2=Buffer.from([0,192,1,0]),seen=[];
+ class MockCosySocket extends EventEmitter{
+  constructor(url,options){super();this.url=url;this.options=options;this.commands=[];seen.push(this);queueMicrotask(()=>this.emit('open'));}
+  send(raw){
+   const ev=JSON.parse(raw);this.commands.push(ev);
+   const reply=(event,extra={})=>this.emit('message',Buffer.from(JSON.stringify({header:{task_id:ev.header.task_id,event},...extra})),false);
+   if(ev.header.action==='run-task')queueMicrotask(()=>reply('task-started'));
+   if(ev.header.action==='continue-task'){this.emit('message',pcm1,true);this.emit('message',pcm2,true);}
+   if(ev.header.action==='finish-task')queueMicrotask(()=>reply('task-finished',{payload:{usage:{characters:11}}}));
+  }
+  close(){this.emit('close');}
+  terminate(){this.emit('close');}
+ }
+ const cosyCfg={...c,kind:'dashscope-tts',url:'https://dashscope.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer',model:'cosyvoice-v3-flash',voice:'cosyvoice-clone-override'};
+ const res=await synthesizeCosyVoiceStream(cosyCfg,'《投资人》测试。',1.1,{sampleRate:24000,WebSocketClass:MockCosySocket});
+ const sock=seen[0];
+ assert.equal(sock.url,'wss://dashscope.aliyuncs.com/api-ws/v1/inference');
+ assert.equal(sock.options.headers.Authorization,'Bearer secret-test');
+ assert.equal(sock.commands[0].payload.model,'cosyvoice-v3-flash');
+ assert.equal(sock.commands[0].payload.parameters.voice,'cosyvoice-clone-override');
+ assert.equal(sock.commands[0].payload.parameters.sample_rate,24000);
+ assert.equal(sock.commands[0].payload.parameters.rate,1.1);
+ assert.equal(sock.commands[1].payload.input.text,'《投资人》测试。');
+ assert.equal(res.mime,'audio/wav');
+ assert.deepEqual(res.usage,{characters:11});
+ assert.equal(typeof res.tts_generation_ms,'number');
+ const wav=Buffer.from(res.audio_base64,'base64');
+ assert.equal(wav.subarray(0,4).toString('ascii'),'RIFF');
+ assert.equal(wav.subarray(8,12).toString('ascii'),'WAVE');
+ assert.equal(wav.subarray(12,16).toString('ascii'),'fmt ');
+ assert.equal(wav.readUInt32LE(24),24000);
+ assert.equal(wav.subarray(36,40).toString('ascii'),'data');
+ assert.equal(wav.readUInt32LE(4),44);
+ assert.equal(wav.readUInt32LE(40),8);
+ assert.deepEqual(wav.subarray(44),Buffer.concat([pcm1,pcm2]));
+});
+test('synthesizeCosyVoiceStream rejects empty audio and task-failed without leaking secrets',async()=>{
+ const cosyCfg={...c,kind:'dashscope-tts',url:'https://dashscope.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer',model:'cosyvoice-v3-flash',voice:'cosyvoice-test'};
+ class EmptyAudioSocket extends EventEmitter{
+  constructor(){super();queueMicrotask(()=>this.emit('open'));}
+  send(raw){
+   const ev=JSON.parse(raw),reply=event=>this.emit('message',Buffer.from(JSON.stringify({header:{task_id:ev.header.task_id,event}})),false);
+   if(ev.header.action==='run-task')queueMicrotask(()=>reply('task-started'));
+   if(ev.header.action==='finish-task')queueMicrotask(()=>reply('task-finished'));
+  }
+  close(){this.emit('close');}
+  terminate(){this.emit('close');}
+ }
+ await assert.rejects(
+  synthesizeCosyVoiceStream(cosyCfg,'试听片段',1,{WebSocketClass:EmptyAudioSocket}),
+  e=>e instanceof ApiError&&e.stage==='tts'&&/未返回音频/.test(e.message)&&!e.message.includes('secret-test')
+ );
+ class FailedSocket extends EventEmitter{
+  constructor(){super();queueMicrotask(()=>this.emit('open'));}
+  send(raw){
+   const ev=JSON.parse(raw);
+   if(ev.header.action==='run-task')queueMicrotask(()=>this.emit('message',Buffer.from(JSON.stringify({header:{task_id:ev.header.task_id,event:'task-failed',error_code:'BadVoice:secret-test'}})),false));
+  }
+  close(){this.emit('close');}
+  terminate(){this.emit('close');}
+ }
+ await assert.rejects(
+  synthesizeCosyVoiceStream(cosyCfg,'试听片段',1,{WebSocketClass:FailedSocket}),
+  e=>e instanceof ApiError&&e.stage==='tts'&&e.message.includes('BadVoice')&&!e.message.includes('secret-test')
+ );
+ await assert.rejects(
+  synthesizeCosyVoiceStream({...cosyCfg,voice:''},'试听片段',1,{WebSocketClass:()=>{throw Error('unexpected socket');}}),
+  e=>e instanceof ApiError&&e.status===503&&e.stage==='tts'
+ );
+});
+test('weightedInstructionLength & CosyVoiceStream forward optional instruction without affecting baseline',async()=>{
+ assert.equal(weightedInstructionLength('你说话的情感是sad。'),19);
+ assert.equal(validateCosyVoiceInstruction('   '),null);
+ assert.throws(()=>validateCosyVoiceInstruction('哈'.repeat(51)),e=>e instanceof ApiError&&e.status===400);
+
+ const cmds=[];
+ class InstructSocket extends EventEmitter{
+  constructor(){super();queueMicrotask(()=>this.emit('open'));}
+  send(raw){
+   const ev=JSON.parse(raw);cmds.push(ev);
+   const reply=(event,extra={})=>this.emit('message',Buffer.from(JSON.stringify({header:{task_id:ev.header.task_id,event},...extra})),false);
+   if(ev.header.action==='run-task')queueMicrotask(()=>reply('task-started'));
+   if(ev.header.action==='continue-task')this.emit('message',Buffer.from([1,2,3,4]),true);
+   if(ev.header.action==='finish-task')queueMicrotask(()=>reply('task-finished',{payload:{usage:{characters:4}}}));
+  }
+  close(){this.emit('close');}
+  terminate(){this.emit('close');}
+ }
+ const cosyCfg={...c,kind:'dashscope-tts',url:'https://dashscope.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer',model:'cosyvoice-v3-flash',voice:'cosyvoice-test'};
+ // 1. Without instruction: omitted completely (baseline clean)
+ await synthesizeCosyVoiceStream(cosyCfg,'基线测试',1,{WebSocketClass:InstructSocket});
+ assert.equal(Object.hasOwn(cmds[0].payload.parameters,'instruction'),false);
+ assert.equal(Object.hasOwn(cmds[0].payload.parameters,'language_hints'),false);
+
+ // 2. With instruction & languageHints: forwarded cleanly inside payload.parameters
+ cmds.length=0;
+ await synthesizeCosyVoiceStream(cosyCfg,'情绪测试',1,{instruction:'你现在说话的角色是一个旁白，你说话的情感是sad。',languageHints:['zh','en'],WebSocketClass:InstructSocket});
+ assert.equal(cmds[0].payload.parameters.instruction,'你现在说话的角色是一个旁白，你说话的情感是sad。');
+ assert.deepEqual(cmds[0].payload.parameters.language_hints,['zh']);
 });

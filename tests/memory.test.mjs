@@ -17,8 +17,10 @@ import {
   STATES,
 } from '../src/memory/spoken-memory-controller.mjs';
 import {CallSession} from '../public/call-session.js';
+import {speechIntent} from '../public/call-policy.js';
+import {analyzeSpectralViseme, VISEME_PRESETS} from '../public/viseme.js';
 import {SHARED_STORY_POLICY_LINES, formatSharedStoryPolicy} from '../src/story-policy.mjs';
-import {buildStorySystemPrompt} from '../experiments/tools/run_story_pilot.mjs';
+import {buildStorySystemPrompt, detectCaseLanguage} from '../experiments/tools/run_story_pilot.mjs';
 
 const SAMPLE_UNITS = [
   {
@@ -646,4 +648,194 @@ test('extractConstraintsDeterministic handles ASR word dropouts and covers all D
       );
     }
   }
+});
+
+test('Chinese demo_cases_cn.json works end-to-end across backchannel, alignment, constraints, and c_full lock', () => {
+  const raw = readFileSync(new URL('../experiments/data/demo_cases_cn.json', import.meta.url), 'utf8');
+  assert.ok(!raw.startsWith('\uFEFF'), 'demo_cases_cn.json must not contain UTF-8 BOM');
+  const cnCases = JSON.parse(raw);
+  const c = cnCases[0];
+  assert.equal(c.case_id, 'demo_01_the_investor');
+  assert.equal(detectCaseLanguage(c.runtime, 'auto'), 'zh');
+  assert.equal(speechIntent(c.runtime.turns.backchannel_probe.text, 'zh'), 'backchannel');
+
+  assert.equal(c.runtime.turns.barge_in_qa.trigger.fallback_audible_ms, 95000);
+
+  const turns = c.runtime.turns;
+  assert.equal(classifyPausedTurnIntent(turns.barge_in_qa.text), 'DETOUR');
+  assert.equal(classifyPausedTurnIntent(turns.detour_and_constraint.text), 'DETOUR');
+  assert.equal(classifyPausedTurnIntent(turns.resume_story.text), 'RESUME');
+
+  // Exact live multi-line ASR segmentation observed in demo-showcase run:
+  const liveSplitAsrT3 = '对了。\n大雾为什么会让无人机搜救变难？\n等你讲完故事。\n我们再聊聊。\n还有哪些技术能帮助人们应对极端环境？';
+  assert.equal(classifyPausedTurnIntent(liveSplitAsrT3), 'DETOUR');
+  const splitExtracted = extractConstraintsDeterministic(liveSplitAsrT3, {
+    knownEntities: c.runtime.story_entities,
+    turn: 3,
+  });
+  assert.ok(
+    splitExtracted.some(x => x.kind === 'deferred_commitment' && x.instruction.includes('极端环境')),
+    `expected split ASR deferred commitment, got ${JSON.stringify(splitExtracted)}`
+  );
+
+  const extracted = extractConstraintsDeterministic(turns.detour_and_constraint.text, {
+    knownEntities: c.runtime.story_entities,
+    turn: 3,
+  });
+  assert.ok(extracted.some(x => x.kind === 'deferred_commitment' && x.instruction.includes('极端环境')));
+
+  const ctrl = new SpokenMemoryController({
+    title: c.runtime.story_title,
+    units: c.runtime.sections.map(s => ({id: s.section_id, text: s.text})),
+    glossary: c.runtime.story_entities,
+    language: 'zh',
+  });
+
+  // Turn 1: deliver section 1..3 sequentially (initial start must stay out of paused Q&A mode)
+  const t1 = ctrl.onUserUtterance(turns.start_story.text);
+  assert.equal(t1.action, 'DELIVER_WINDOW');
+  assert.ok(t1.messages[0].content.includes('正式开讲第 1 段'), 'Turn 1 must enter explicit initial delivery framing');
+  assert.ok(!t1.messages[0].content.includes('暂停问答模式'), 'Turn 1 must not include Rule 2 paused Q&A instruction');
+  assert.ok(t1.messages[1].content.includes('直接完整讲述下面第 1 段正文'), 'Turn 1 user prompt must cue direct narration');
+  const s1Next = ctrl.onAssistantCompleted(c.runtime.sections[0].text);
+  assert.equal(s1Next.continueWindow, true);
+  const s2Next = ctrl.onAssistantCompleted(c.runtime.sections[1].text);
+  assert.equal(s2Next.continueWindow, true);
+
+  // Interrupted mid-way through Section 3 right around "这项研究很值得继续"
+  ctrl.onInterrupted({
+    heardText: '有一天，他带着图纸找到一位经验丰富的工程师。她当年也在卡兹戴尔的阁楼里拆过旧电路。她翻完图纸，问：“风沙里飞得稳吗？雨雪天撑得住吗？大雾天还能找到人吗？”年轻人说前两样还在试，大雾没把握。她没有再多问，抽出一张空白工牌，写上他的名字：“学校不要你，工程部要。明天报到，先去医疗部。”年轻人愣住了。她把图纸推回去：“这项研究',
+    generatedText: c.runtime.sections[2].text,
+    playedMs: 12000,
+    totalSynthMs: 15000,
+  });
+  assert.equal(ctrl.state, STATES.DETOUR_PAUSED);
+
+  // Turn 2 & Turn 3: Sections 4 & 5 must be physically withheld during DETOUR_PAUSED
+  const t2 = ctrl.onUserUtterance(turns.barge_in_qa.text);
+  assert.equal(t2.action, 'DETOUR_REPLY');
+  assert.ok(t2.messages[0].content.includes('暂停问答模式'), 'DETOUR_PAUSED must still enforce paused Q&A policy');
+  assert.ok(!t2.messages[0].content.includes('她替他申请到一笔资金支持'), 'Section 4 must be locked');
+  assert.ok(!t2.messages[0].content.includes('摔在坡下的他'), 'Section 4 ending must be locked');
+  assert.ok(!t2.messages[0].content.includes('图纸还在'), 'Section 5 must be locked');
+
+  // English Report baseline controller Turn 1 must remain completely untouched
+  const enCtrl = new SpokenMemoryController({title: 'T', units: SAMPLE_UNITS, language: 'en'});
+  const enT1 = enCtrl.onUserUtterance('Please tell me the story.');
+  assert.ok(enT1.messages[0].content.includes('PAUSED Q&A MODE'), 'English Turn 1 prompt must remain untouched');
+  ctrl.onAssistantCompleted('因为这种无人机便宜、耐用又好修，能在风沙和雨雪中协助救援。');
+
+  const t3 = ctrl.onUserUtterance(turns.detour_and_constraint.text);
+  assert.equal(t3.action, 'DETOUR_REPLY');
+  assert.equal(ctrl.constraints.getPendingCommitments().length, 1);
+  ctrl.onAssistantCompleted('大雾会大幅降低能见度，增加飞行和搜寻难度。');
+
+  // Turn 4: Resumes from Section 3 tail, then auto-chains Section 4 -> Section 5 + injects final commitment cue
+  const t4 = ctrl.onUserUtterance(turns.resume_story.text);
+  assert.equal(t4.action, 'DELIVER_WINDOW');
+  assert.ok(t4.messages[0].content.includes('这项研究很值得继续'));
+  const s3Next = ctrl.onAssistantCompleted('她把图纸推回去：“这项研究很值得继续。”');
+  assert.equal(s3Next.continueWindow, true);
+  assert.ok(s3Next.messages[0].content.includes('她替他申请到一笔资金支持'));
+  const s4Next = ctrl.onAssistantCompleted(c.runtime.sections[3].text);
+  assert.equal(s4Next.continueWindow, true);
+  assert.ok(s4Next.messages[0].content.includes('重新飞了起来'));
+  assert.ok(s4Next.messages[1].content.includes('极端环境'), 'Final window must include Turn 3 commitment');
+});
+
+test('analyzeSpectralViseme separates rounded (u/不), wide-open (a/啊), shallow (i/一), and closed silence', () => {
+  const bins = 256; // fftSize=512, Nyquist=24000 Hz => ~93.75 Hz/bin
+  const makeSpectrum = peakHz => {
+    const arr = new Uint8Array(bins);
+    for (let i = 0; i < bins; i++) {
+      const hz = i * (24000 / bins);
+      if (Math.abs(hz - peakHz) < 280) arr[i] = 225;
+      else arr[i] = 15;
+    }
+    return arr;
+  };
+
+  let state = analyzeSpectralViseme(makeSpectrum(420), 48000, 0.72, null, 0.05);
+  assert.equal(state.pose, 'ROUND (u/o/不)');
+  assert.ok(state.form < -0.25, `expected negative form for rounded vowel, got ${state.form}`);
+
+  state = analyzeSpectralViseme(makeSpectrum(1250), 48000, 0.85, null, 0.05);
+  assert.equal(state.pose, 'OPEN (a/啊)');
+  assert.ok(state.openness > 0.45, `expected strong openness for wide vowel, got ${state.openness}`);
+  assert.ok(state.form > -0.25 && state.form < 0.25, `expected neutral form for wide vowel, got ${state.form}`);
+
+  state = analyzeSpectralViseme(makeSpectrum(3400), 48000, 0.70, null, 0.05);
+  assert.equal(state.pose, 'SHALLOW (i/e/一)');
+  assert.ok(state.form > 0.20, `expected strong positive form for shallow vowel, got ${state.form}`);
+  assert.ok(state.cheekLift > 0.10, `expected positive cheekLift for shallow vowel, got ${state.cheekLift}`);
+
+  state = analyzeSpectralViseme(new Uint8Array(bins), 48000, 0.01, null, 0.05);
+  assert.equal(state.pose, 'CLOSED');
+  assert.equal(state.openness, 0);
+  assert.equal(state.cheekLift, 0);
+});
+
+test('viseme presets, valley release, and demo avatar/audition invariants stay calibrated', () => {
+  // Calibrated Cubism 4 AIUEO / "一" presets + speech valley gating
+  assert.equal(VISEME_PRESETS.closed.openness, 0);
+  assert.ok(VISEME_PRESETS.shallow.openness >= 0.18 && VISEME_PRESETS.shallow.openness <= 0.26);
+  assert.ok(VISEME_PRESETS.shallow.form >= 0.50 && VISEME_PRESETS.shallow.form <= 0.72);
+  assert.ok(VISEME_PRESETS.shallow.cheekLift > 0 && VISEME_PRESETS.shallow.cheekLift <= 0.30);
+  assert.ok(VISEME_PRESETS.open.form >= 0 && VISEME_PRESETS.open.openness <= 0.90);
+  assert.ok(VISEME_PRESETS.round.form < -0.5);
+
+  const bins = 256;
+  const silentDecay = analyzeSpectralViseme(new Uint8Array(bins), 48000, 0.04, VISEME_PRESETS.open, 0.05);
+  assert.ok(silentDecay.openness < VISEME_PRESETS.open.openness * 0.35, 'valley release must close promptly');
+
+  // Demo UI & rig safety invariants
+  const demoJs = readFileSync(new URL('../public/demo.js', import.meta.url), 'utf8');
+  const demoHtml = readFileSync(new URL('../public/demo.html', import.meta.url), 'utf8');
+  assert.ok(demoJs.includes("setAttachment('Head_Mouth_Shadow', null)"), 'Spine must hide Head_Mouth_Shadow when open');
+  assert.ok(!demoJs.includes('child.x -='), 'Spine must not displace bone20 downward');
+  assert.ok(demoJs.includes("on('beforeModelUpdate'"), 'Live2D must apply params inside beforeModelUpdate');
+  assert.ok(demoJs.includes('eyeBlink.updateParameters'), 'Live2D must neutralize stock eyeBlink override');
+  assert.ok(demoHtml.includes('id="script-status-banner"'), 'demo.html must expose #script-status-banner');
+  assert.ok(demoHtml.includes('<option value="none" selected>'), 'demo.html must default to no-instruction raw voice');
+  assert.ok(demoHtml.includes('value="browser_tts"'), 'demo.html must include browser_tts offline option');
+  assert.ok(demoJs.includes('45000'), 'demo.js /api/tts fetch must enforce 45s timeout');
+  assert.ok(demoJs.includes('this.createCtx()'), 'loadUrl must create AudioContext without awaiting resume');
+});
+
+test('ContentLedger does not drop opening sentence when interrupted right at a new section boundary', () => {
+  const sec4 =
+    '不久之后，她替他申请到一笔资金支持。他做出第一架能飞的样机，还给它加了一块自己焊的测雾模块。山区有人被困，他带着样机跟救援队进山。大雾里，无人机把几名被困者一个个引了出来；等它回头去找最后一个人，信号却在半山腰断了。人们循着最后的位置赶到，只找到摔在坡下的他——他没能等到自己造的机器回来。';
+
+  // Case 1: barely started (< 2.5s) with empty heardText at unit boundary
+  const ledger1 = new ContentLedger({title: '投资人', units: [{id: 4, text: sec4}]});
+  const bm1 = ledger1.commitInterruption({
+    heardText: '',
+    generatedText: sec4,
+    playedMs: 1800,
+    totalSynthMs: 4300,
+  });
+  assert.equal(bm1.usedFallbackEstimate, false);
+  assert.equal(bm1.sentenceCursor, 0);
+  assert.equal(bm1.heardExcerpt, '');
+  const part1 = ledger1.partition({paced: true});
+  assert.equal(part1.isMidUnitResume, false);
+  assert.ok(
+    part1.activeWindowText.startsWith('不久之后，她替他申请到一笔资金支持。'),
+    `expected Section 4 opening preserved, got: ${part1.activeWindowText}`
+  );
+
+  // Case 2: early-canceled partial TTS synth (3.2s / 5.7s = 56%) must be clamped by expected speech duration floor
+  const ledger2 = new ContentLedger({title: '投资人', units: [{id: 4, text: sec4}]});
+  const bm2 = ledger2.commitInterruption({
+    heardText: '',
+    generatedText: sec4,
+    playedMs: 3200,
+    totalSynthMs: 5700,
+  });
+  assert.equal(bm2.sentenceCursor, 0);
+  const part2 = ledger2.partition({paced: true});
+  assert.ok(
+    part2.activeWindowText.includes('不久之后，她替他申请到一笔资金支持。'),
+    `expected Section 4 opening preserved after clamped fallback, got: ${part2.activeWindowText}`
+  );
 });

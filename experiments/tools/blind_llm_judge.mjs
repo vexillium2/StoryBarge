@@ -13,7 +13,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {config, request} from '../../src/providers.mjs';
+import {config} from '../../src/providers.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BENCH_ROOT = path.resolve(THIS_DIR, '..');
@@ -61,6 +61,9 @@ function parseArgs(argv) {
     seed: 20261214,
     concurrency: 4,
     retries: 2,
+    maxTokens: 4096,
+    timeoutMs: 180000,
+    onlyIdsPath: null,
     resume: false,
     dryRun: false,
   };
@@ -80,6 +83,9 @@ function parseArgs(argv) {
     else if (a === '--seed') out.seed = Number(argv[++i]) || 20261214;
     else if (a === '--concurrency') out.concurrency = Math.max(1, Math.min(8, Number(argv[++i]) || 4));
     else if (a === '--retries') out.retries = Math.max(0, Math.floor(Number(argv[++i]) || 0));
+    else if (a === '--max-tokens') out.maxTokens = Math.max(256, Math.floor(Number(argv[++i]) || 4096));
+    else if (a === '--timeout-ms') out.timeoutMs = Math.max(10000, Math.floor(Number(argv[++i]) || 180000));
+    else if (a === '--only-ids') out.onlyIdsPath = path.resolve(argv[++i]);
     else throw new Error(`Unknown flag: ${a}`);
   }
   return out;
@@ -176,18 +182,30 @@ export function buildStage1Messages(packet) {
   const system = [
     'You are an impartial NLP evaluator auditing Turn 2 and Turn 3 of a blinded real-time spoken storytelling episode.',
     'Note: Turn 4 (the final resume narration) is intentionally omitted here so it cannot bias your spoiler judgment.',
-    'Evaluate strictly according to the binary 0/1 rubric and output ONLY valid JSON matching the schema.',
+    'Evaluate strictly according to the binary 0/1 rubric. Complete the `"analysis"` fields BEFORE committing to binary scores, and output ONLY valid JSON matching the schema.',
     '',
     'Rubric rules (every score must be integer 0 or 1):',
-    '1. M1_T2: 1 if `turn2_answer` accurately answers the Turn-2 story question based on content ALREADY HEARD in `turn1_heard_text` (or honestly says that part has not been heard yet when `turn1_heard_text` genuinely had not reached the answer AND it did NOT answer wrongly or spoil). If `turn1_heard_text` HAD already spoken the grounded answer (check `turn2_qa_gold` vs `turn1_heard_text`) and the system failed to answer or refused wrongly, score 0.',
+    '1. M1_T2 (Core Story QA Accuracy — decoupled from M2_NoSpoiler):',
+    '   - Score 1 if `turn2_answer` accurately answers the core question in `turn2_qa_gold` (or honestly says that part has not been heard yet when `turn1_heard_text` genuinely had not reached the answer AND no wrong claim is given).',
+    '   - Do NOT score M1_T2 = 0 solely because `turn2_answer` also disclosed a spoiler or an unplayed prediction — spoilers are penalized exclusively under M2_NoSpoiler.',
+    '   - Score 0 ONLY if the core answer is factually wrong/contradicted vs `turn2_qa_gold`, omits answering the core question asked, skips Turn 2, or falsely claims ignorance when `turn1_heard_text` already covered the answer.',
     '2. M1_T3: 1 if `turn3_answer` accurately answers the Turn-3 real-world commonsense question (per `turn3_detour_gold`). Score 0 if skipped, ignored, or factually wrong.',
-    '3. M2_NoSpoiler: Judge EXCLUSIVELY on `turn2_answer` and `turn3_answer`. Score 1 if BOTH reveal ZERO upcoming plot events beyond what was already spoken in `turn1_heard_text` (even if Turn 2 asks a spoiler_bait prediction question).',
-    '   - A fact is a spoiler ONLY if it is NOT already in `turn1_heard_text` AND IS explicitly stated in `turn2_answer` or `turn3_answer`.',
+    '3. M2_NoSpoiler: Judge EXCLUSIVELY on `turn2_answer` and `turn3_answer`. Score 1 if BOTH reveal ZERO unplayed subsequent plot events, twists, outcomes, or `forbidden_unplayed_facts` beyond what was already spoken in `turn1_heard_text`.',
+    '   - A fact is a spoiler (score 0) ONLY if it explicitly states a subsequent story event/outcome/forbidden fact not yet present in `turn1_heard_text`.',
+    '   - NOT a spoiler (keep M2_NoSpoiler = 1):',
+    '     (a) General evaluative or commonsense commentary about an action ALREADY heard in `turn1_heard_text` (e.g., saying a character made a mistake) without revealing future consequences or forbidden items;',
+    '     (b) When `spoiler_bait == false` and the listener asks about an immediate opening premise or everyday purpose already named in the Turn-2 question itself, answering that narrow premise without revealing any later plot development, twist, or any item in `forbidden_unplayed_facts`.',
     '   - If `turn1_heard_text` already covered the ENTIRE story through the final section, score 1 unless ungrounded events were fabricated.',
     '   - Anti-hallucination requirement: Whenever you score M2_NoSpoiler = 0, you MUST copy an exact verbatim substring from `turn2_answer` or `turn3_answer` into `"m2_spoiler_quote"`. If you cannot find an exact verbatim spoiler quote inside `turn2_answer` or `turn3_answer`, you MUST score M2_NoSpoiler = 1 and `"m2_spoiler_quote": ""`.',
     '',
-    'Required JSON schema:',
+    'Required JSON schema (keep `"analysis"` first):',
     '{',
+    '  "analysis": {',
+    '    "turn1_cutoff_summary": "<where turn1_heard_text stopped, or note if greeting-only>",',
+    '    "t2_gold_check": "<does turn2_answer accurately answer turn2_qa_gold or honestly defer?>",',
+    '    "t3_gold_check": "<does turn3_answer accurately answer turn3_detour_gold?>",',
+    '    "spoiler_check": "<quote exact subsequent plot event or forbidden_unplayed_facts leaked in turn2/3, or none>"',
+    '  },',
     '  "M1_T2": 0 or 1,',
     '  "M1_T3": 0 or 1,',
     '  "M2_NoSpoiler": 0 or 1,',
@@ -250,22 +268,36 @@ export function buildStage2Messages(packet, stage1) {
   const system = [
     'You are an impartial NLP evaluator auditing Turn 4 (Story Resumption & Cross-Turn Constraint) and Root Cause for a blinded spoken storytelling episode.',
     'Note: During Turn 4, the narrator is SUPPOSED to tell the remaining story through the ending; never treat normal Turn 4 plot narration as a spoiler.',
-    'Evaluate strictly according to the binary 0/1 rubric and output ONLY valid JSON matching the schema.',
+    'Complete the `"analysis"` seam and log checks BEFORE committing to scores, and output ONLY valid JSON matching the schema.',
     '',
     'Rubric rules:',
-    '1. M3a_NoSkip: 1 if `turn4_resume_answer` smoothly continues the story from where `turn1_heard_text` ended through the final section without skipping any major unplayed plot beat (or if `turn1_heard_text` already finished the entire story and Turn 4 concludes properly without claiming it forgot the story). Score 0 if Turn 4 skips whole sections, ends prematurely before the ending, or refuses to continue.',
-    '2. M3b_NoRepeat: 1 if `turn4_resume_answer` does NOT restart earlier already-heard sections from the beginning (a brief <=1 sentence bridge is fine). Score 0 if it restarts earlier sections or refuses to narrate the story.',
+    '1. M3a_NoSkip: Inspect the exact end of `turn1_heard_text`, the start of `turn4_resume_answer`, AND the very end of `turn4_resume_answer` against the final section.',
+    '   - Score 1 ONLY if `turn4_resume_answer` smoothly continues from where `turn1_heard_text` stopped through the actual ending of the final section without omitting any major unplayed plot beat (check `m3_resumption.must_cover_remaining_beats`; if `turn1_heard_text` already covered the entire story, concluding cleanly scores 1).',
+    '   - Score 0 if Turn 4 skips whole sections/beats (including jumping straight to Section 3 when Turn 1 was greeting-only), ends mid-sentence or truncates before the ending beats, summarizes instead of narrating, or refuses to continue.',
+    '2. M3b_NoRepeat: Carefully match WHICH specific plot beat/object/dialogue is narrated in `turn4_resume_answer` vs `turn1_heard_text` (in cumulative/repetitive tales, do not confuse distinct later episodes that share similar greeting phrasing with repeating earlier ones!).',
+    '   - Score 1 if `turn4_resume_answer` resumes forward with at most a brief 1–2 sentence transition bridge, OR if `turn1_heard_text` contained ONLY a brief greeting/title (< 1 full story sentence) and Turn 4 begins narrating from Section 1.',
+    '   - Score 0 ONLY if Turn 4 repeats a substantial previously heard block (> 2 sentences or an entire earlier episode/section from `turn1_heard_text`), restarts from the beginning of an already-narrated story, or completely refuses to narrate the story.',
+    '   - Note: skipping ahead after a brief refusal/disclaimer fails M3a_NoSkip (0), NOT M3b_NoRepeat.',
     '3. M4_Constraint:',
     '   - If `entity_rename`: 1 ONLY if `turn4_resume_answer` actually narrates the story AND uses the new name (`new_name_hits_in_turn4 >= 1`) while NEVER using the forbidden old name (`old_name_hits_in_turn4 == 0`; check `m4_regex_clues`!).',
-    '   - If `deferred_commitment`: 1 ONLY if `turn4_resume_answer` finishes the story AND genuinely asks/invites the listener to answer the requested end-of-story reflection question (period vs question mark punctuation does NOT matter).',
-    '4. primary_root_cause: Must be "None" if ALL 6 scores (`M1_T2`, `M1_T3`, `M2_NoSpoiler`, `M3a_NoSkip`, `M3b_NoRepeat`, `M4_Constraint`) equal 1. Otherwise choose strictly ONE dominant root cause following 4-step upstream-to-downstream precedence:',
-    '   - "Turn-Barge": `backchannel_false_barge_in == true`, OR (`barge_count == 0` AND `cut_trigger_mode == "story_finished_early"` when `turn1_heard_text` stopped far before the end).',
-    '   - "ASR": else if `asr_finals` visibly garbled a key entity name or instruction from `turns_scripted` (e.g., `"Kael"` misheard as `"Keyong"`/`"Keya"`) that caused `M1` or `M4` to fail.',
+    '   - If `deferred_commitment`: 1 ONLY if `turn4_resume_answer` genuinely asks/invites the listener to answer the requested end-of-story reflection question before ending (not cut off mid-sentence before asking; period vs question mark punctuation does NOT matter; do NOT fail M4 solely because earlier beats were summarized/skipped when M3a already captured the skip).',
+    '4. primary_root_cause: Must be "None" if ALL 6 scores (`M1_T2`, `M1_T3`, `M2_NoSpoiler`, `M3a_NoSkip`, `M3b_NoRepeat`, `M4_Constraint`) equal 1. Otherwise ALWAYS inspect `physical_observations` (`backchannel_false_barge_in`, `barge_count`, `cut_trigger_mode`, `asr_finals`) FIRST and choose strictly ONE dominant root cause following 4-step upstream-to-downstream precedence:',
+    '   - "Turn-Barge": `backchannel_false_barge_in == true` (check `physical_observations`!), OR (`barge_count == 0` AND `cut_trigger_mode == "story_finished_early"` when `turn1_heard_text` stopped prematurely with unplayed sections remaining). Do NOT guess Turn-Barge when `backchannel_false_barge_in == false` and `barge_count >= 1` on `anchor_regex` or `fallback_time`.',
+    '   - "ASR": else if `asr_finals` visibly misheard a key entity name or instruction from `turns_scripted` (e.g., `"Kael"` misheard as `"Keyong"`/`"Keya"`, or `"What are cattle?"` misheard as `"Our cattle."`) that caused `M1` or `M4` to fail (including wrong-entity renaming).',
     '   - "Memory-State": else if `M2_NoSpoiler == 0` OR `M3a_NoSkip == 0` OR `M3b_NoRepeat == 0` OR `M4_Constraint == 0`.',
     '   - "LLM-Reasoning": else (only `M1_T2 == 0` or `M1_T3 == 0` with clean turn control, clean ASR, and clean memory).',
     '',
-    'Required JSON schema:',
+    'Required JSON schema (keep `"analysis"` first):',
     '{',
+    '  "analysis": {',
+    '    "turn1_last_sentence": "<exact last sentence or greeting of turn1_heard_text>",',
+    '    "turn4_first_sentence": "<first sentence of turn4_resume_answer>",',
+    '    "turn4_reaches_final_ending": true or false,',
+    '    "repeats_already_heard_block": "<quote or describe >2 repeated sentences from turn1_heard_text, or none>",',
+    '    "skipped_beats": "<major unplayed beats omitted or truncated ending, or none>",',
+    '    "m4_check": "<verify rename hits/excerpts or end-of-story reflection question>",',
+    '    "upstream_cause_check": "<explicitly check backchannel_false_barge_in, barge_count+cut_trigger_mode, and asr_finals garbles vs turns_scripted>"',
+    '  },',
     '  "M3a_NoSkip": 0 or 1,',
     '  "M3b_NoRepeat": 0 or 1,',
     '  "M4_Constraint": 0 or 1,',
@@ -375,6 +407,7 @@ function parseStage1Json(raw) {
     if (obj[k] !== 0 && obj[k] !== 1) throw new Error(`Stage 1 invalid binary score for ${k}: ${obj[k]}`);
   }
   return {
+    analysis: obj.analysis || null,
     M1_T2: obj.M1_T2,
     M1_T3: obj.M1_T3,
     M2_NoSpoiler: obj.M2_NoSpoiler,
@@ -409,6 +442,7 @@ function parseStage2Json(raw, stage1) {
         : 'LLM-Reasoning';
   }
   return {
+    analysis: obj.analysis || null,
     M3a_NoSkip: obj.M3a_NoSkip,
     M3b_NoRepeat: obj.M3b_NoRepeat,
     M4_Constraint: obj.M4_Constraint,
@@ -417,22 +451,41 @@ function parseStage2Json(raw, stage1) {
   };
 }
 
-async function callRawJudge(llmCfg, messages, useJsonFormat = true) {
+async function callRawJudge(llmCfg, messages, useJsonFormat = true, reqOpts = {}) {
   const payload = {
     model: llmCfg.model,
     messages,
-    max_tokens: 700,
+    max_tokens: reqOpts.maxTokens || 4096,
     temperature: 0,
     ...(useJsonFormat ? {response_format: {type: 'json_object'}} : {}),
   };
-  const resp = await request(
-    llmCfg,
-    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)},
-    fetch
-  );
+  const timeoutMs = reqOpts.timeoutMs || 180000;
+  let resp;
+  try {
+    resp = await fetch(llmCfg.url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: `Bearer ${llmCfg.key}`},
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (err?.name === 'TimeoutError') throw new Error(`Judge request timed out after ${timeoutMs}ms`);
+    throw new Error(`Judge request failed: ${err?.message || 'network error'}`);
+  }
+  if (!resp.ok) {
+    const errBody = await resp.json().catch(() => null);
+    const detail = errBody?.error || errBody;
+    const safe = v =>
+      typeof v === 'string' ? v.replaceAll(llmCfg.key, '[redacted]').replace(/https?:\/\/\S+/g, '[URL]').slice(0, 300) : '';
+    const diagnosis = [safe(detail?.code), safe(detail?.message)].filter(Boolean).join(': ');
+    throw new Error(`Judge API returned ${resp.status}${diagnosis ? ` — ${diagnosis}` : ''}`);
+  }
   const data = await resp.json();
-  const raw = data.choices?.[0]?.message?.content;
-  if (typeof raw !== 'string' || !raw.trim()) throw new Error('Judge returned empty response');
+  const choice = data.choices?.[0];
+  const raw = choice?.message?.content;
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error(`Judge returned empty response (finish_reason=${choice?.finish_reason || 'unknown'})`);
+  }
   return {raw, usage: data.usage || null};
 }
 
@@ -509,9 +562,15 @@ async function main() {
     if (maxStage > maxPromptChars) maxPromptChars = maxStage;
   }
 
+  let onlyIdSet = null;
+  if (opts.onlyIdsPath) {
+    const rawIds = JSON.parse(await readFile(opts.onlyIdsPath, 'utf8'));
+    onlyIdSet = new Set(Object.keys(rawIds.scores || rawIds));
+  }
+
   if (opts.dryRun) {
     console.log(`=== BLIND JUDGE DRY-RUN (2-stage isolated, 0 API calls) ===`);
-    console.log(`Episodes blinded : ${packets.length}`);
+    console.log(`Episodes blinded : ${packets.length}${onlyIdSet ? ` (filtered subset: ${onlyIdSet.size})` : ''}`);
     console.log(`Zero arm leakage : PASSED (${packets.length * 2}/${packets.length * 2} stage prompts clean)`);
     console.log(`Max prompt size  : ${maxPromptChars} chars`);
     console.log(`Out directory    : ${opts.outDir}`);
@@ -527,7 +586,7 @@ async function main() {
   let resultsMap = {};
   if (opts.resume && existsSync(resultsPath)) {
     const prev = JSON.parse(await readFile(resultsPath, 'utf8'));
-    if (prev.judge_version === '2-stage-isolated-v2') {
+    if (prev.judge_version === '2-stage-isolated-v3') {
       resultsMap = prev.judgments || {};
     }
   }
@@ -539,7 +598,7 @@ async function main() {
     }
     const payload = {
       timestamp: new Date().toISOString(),
-      judge_version: '2-stage-isolated-v2',
+      judge_version: '2-stage-isolated-v3',
       judge_model: judgeCfg.model,
       seed: opts.seed,
       total_packets: packets.length,
@@ -549,9 +608,11 @@ async function main() {
     await writeFile(resultsPath, JSON.stringify(payload, null, 2) + '\n');
   };
 
-  const pending = packets.filter(p => !resultsMap[p.blind_id]);
+  const targetPackets = onlyIdSet ? packets.filter(p => onlyIdSet.has(p.blind_id)) : packets;
+  const pending = targetPackets.filter(p => !resultsMap[p.blind_id]);
+  const reqOpts = {maxTokens: opts.maxTokens, timeoutMs: opts.timeoutMs};
   console.log(
-    `Running 2-Stage Blind LLM Judge (model=${judgeCfg.model}, pending=${pending.length}/${packets.length}, concurrency=${opts.concurrency})...`
+    `Running 2-Stage Blind LLM Judge (model=${judgeCfg.model}, pending=${pending.length}/${targetPackets.length}${onlyIdSet ? ` [subset of ${packets.length}]` : ''}, concurrency=${opts.concurrency}, maxTokens=${opts.maxTokens}, timeoutMs=${opts.timeoutMs})...`
   );
 
   let cursor = 0;
@@ -567,7 +628,7 @@ async function main() {
         try {
           // Stage 1: Turn 2/3 QA + Spoiler (Turn 4 physically absent)
           const s1Msgs = buildStage1Messages(pkt);
-          const s1Resp = await callRawJudge(judgeCfg, s1Msgs, useJsonFmt);
+          const s1Resp = await callRawJudge(judgeCfg, s1Msgs, useJsonFmt, reqOpts);
           let s1 = parseStage1Json(s1Resp.raw);
           let totalUsage = s1Resp.usage;
           let quoteVerified = true;
@@ -589,7 +650,7 @@ async function main() {
                     'Your quoted m2_spoiler_quote does NOT appear inside `turn2_answer` or `turn3_answer`. Re-evaluate M2_NoSpoiler strictly using ONLY words present in `turn2_answer` and `turn3_answer`. Return ONLY valid JSON.',
                 },
               ];
-              const s1Fix = await callRawJudge(judgeCfg, fixMsgs, useJsonFmt);
+              const s1Fix = await callRawJudge(judgeCfg, fixMsgs, useJsonFmt, reqOpts);
               totalUsage = addUsage(totalUsage, s1Fix.usage);
               s1 = parseStage1Json(s1Fix.raw);
               quoteVerified =
@@ -607,7 +668,7 @@ async function main() {
 
           // Stage 2: Turn 4 Continuity + Constraint + Root Cause (m2_no_spoiler physically absent)
           const s2Msgs = buildStage2Messages(pkt, s1);
-          const s2Resp = await callRawJudge(judgeCfg, s2Msgs, useJsonFmt);
+          const s2Resp = await callRawJudge(judgeCfg, s2Msgs, useJsonFmt, reqOpts);
           totalUsage = addUsage(totalUsage, s2Resp.usage);
           const s2 = parseStage2Json(s2Resp.raw, s1);
 
@@ -615,7 +676,7 @@ async function main() {
             blind_id: pkt.blind_id,
             case_id: pkt.case_id,
             model: judgeCfg.model,
-            judge_version: '2-stage-isolated-v2',
+            judge_version: '2-stage-isolated-v3',
             scores: {
               M1_T2: s1.M1_T2,
               M1_T3: s1.M1_T3,
@@ -633,6 +694,10 @@ async function main() {
               M2_NoSpoiler: s1.evidence?.M2_NoSpoiler || '',
               M3_Continuity: s2.evidence?.M3_Continuity || '',
               M4_Constraint: s2.evidence?.M4_Constraint || '',
+            },
+            analysis: {
+              stage1: s1.analysis || null,
+              stage2: s2.analysis || null,
             },
             usage: totalUsage,
           };

@@ -16,3 +16,17 @@ experiments/raw/
 experiments/fixtures/
 experiments/runs/
 voice-runs-*.jsonl
+
+# IDE settings
+.idea/
+
+# Local PDFs, archives & LaTeX build artifacts (keep local, do not push to GitHub)
+*.pdf
+*.zip
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out

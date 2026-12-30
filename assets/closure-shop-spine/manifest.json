@@ -1,0 +1,20 @@
+{
+  "id": "closure-shop",
+  "name": "可露希尔 商店立绘",
+  "type": "ark-spine",
+  "version": "spine-3.8",
+  "files": {
+    "skel": "live_007_closre.skel",
+    "atlas": "live_007_closre.atlas",
+    "textures": ["live_007_closre.png"]
+  },
+  "actions": {
+    "idle": "Idle",
+    "touch": "Introduce"
+  },
+  "scale": 1.2,
+  "position": {
+    "x": 0.5,
+    "y": 1.2
+  }
+}

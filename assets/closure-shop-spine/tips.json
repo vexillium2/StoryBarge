@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "lines": {
+    "load": [
+      "缓存我清过了！这版快了点没有？",
+      "来了！文章刚放好——想看哪篇？",
+      "给，咖啡。看你那黑眼圈，昨晚又熬夜了吧？",
+      "都正常。有事喊我，没事我也在，别嫌我吵。",
+      "哟，今天来得挺早啊。"
+    ],
+    "idle": [
+      "一直盯着屏幕头都晕了……巧克力巧克力……",
+      "工程部还有一大堆比打架更有趣的问题等我解决呢。",
+      "台上啃不动的活，最后不都落我这了……没办法，总工程师嘛。",
+      "你慢慢看。我把这边的加载顺序再压一压。",
+      "安静下来我就不习惯。你再点两下呗。",
+      "机器比人省心。它不会走。",
+      "博士在挑文？那我补五分钟觉……就五分钟……"
+    ],
+    "click": [
+      "别急，我还在算呢。",
+      "欸？戳我干嘛。",
+      "戳一次五十块。……算了，今天免单。",
+      "这可是我亲手调的！……好吧，不全是我调的。",
+      "戳吧戳吧。反正你也不会去睡。"
+    ],
+    "error": [
+      "嗯？出故障了？让我查查……哦，加载的问题。",
+      "出 bug 了？先别怪我的工程，我看看日志。",
+      "啊，坏了。别慌，我看一眼——三分钟。"
+    ]
+  },
+  "rules": [
+    {
+      "event": "load",
+      "text": [
+        "哟，来蜓留啦！文章都摆好了，慢慢挑。",
+        "欢迎光临采购部……啊不是，欢迎来蜓留。差点说顺嘴。",
+        "这站我盯着的，出不了岔子！"
+      ],
+      "action": "idle",
+      "cooldownMs": 8000
+    },
+    {
+      "selector": ".category-first-level-container",
+      "event": "mouseenter",
+      "text": [
+        "分类都归好了，想翻哪一类？",
+        "按类找比翻列表快。这个我早说过。"
+      ],
+      "cooldownMs": 4000
+    },
+    {
+      "selector": ".site-header",
+      "event": "mouseenter",
+      "text": [
+        "导航在这儿。全站都从这儿进。",
+        "别老杵这儿，进去看看。"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": ".mobile-drawer",
+      "event": "mouseenter",
+      "text": [
+        "抽屉拉出来了。手机端的东西我调过，能点。",
+        "窄屏就这样，挤。将就下。"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": "a",
+      "event": "mouseenter",
+      "text": [
+        "链接可以点，我不拦你。",
+        "外链小心点，别把我也带出去了。"
+      ],
+      "cooldownMs": 4000
+    },
+    {
+      "selector": "button",
+      "event": "mouseenter",
+      "text": [
+        "这按钮我测过了，能用。",
+        "按吧，坏了算我的。"
+      ],
+      "cooldownMs": 4000
+    },
+    {
+      "selector": ".theme-toggle",
+      "event": "mouseenter",
+      "text": [
+        "换皮肤？亮色省电，暗色省眼。你自己挑。",
+        "晚上还是暗色吧。别硬撑。"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": ".bgm-panel-player",
+      "event": "mouseenter",
+      "text": [
+        "这里的曲子我挑的。听不听随你。",
+        "音量开太大，工程部隔壁要来投诉的。"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": ".runtime-counter",
+      "event": "mouseenter",
+      "text": [
+        "这机器跑了这么久没闹脾气。我有点喜欢它了。",
+        "运行时长我记着呢。涨得比我想的慢。"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": ".page-footer",
+      "event": "mouseenter",
+      "text": [
+        "页脚的东西都是我盯着做的。错不了。",
+        "全站数据都在这儿，想看哪项？"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": ".tag-badge",
+      "event": "mouseenter",
+      "text": [
+        "同标的文章一按就出来了。",
+        "唔，这个标底下的东西我还挺喜欢。"
+      ],
+      "cooldownMs": 4000
+    },
+    {
+      "selector": ".search-component-portal",
+      "event": "mouseenter",
+      "text": [
+        "搜什么？直接打字。索引我建过了。",
+        "找得到的。找不到就是真没有。"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": ".social-btn",
+      "event": "mouseenter",
+      "text": [
+        "他的联系方式都在这儿。",
+        "想找他就点。别客气，这不是我的，是他的。"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": "input, textarea",
+      "event": "focus",
+      "text": [
+        "要写点什么？写好了我第一个拜读。",
+        "打字轻点，别把键盘按坏了。"
+      ],
+      "cooldownMs": 5000
+    },
+    {
+      "selector": "input, textarea",
+      "event": "blur",
+      "text": [
+        "写完了？我帮你归档。",
+        "稿子放那儿就行，别的我来。"
+      ],
+      "cooldownMs": 5000
+    }
+  ]
+}

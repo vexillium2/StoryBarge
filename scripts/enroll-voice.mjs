@@ -27,14 +27,30 @@ function endpoint(ttsURL){
  return url.href;
 }
 
+function parseArgs(argv){
+ let file=null,check=false,prefix='kaltsit',lang='zh';
+ for(let i=0;i<argv.length;i++){
+  const a=argv[i];
+  if(a==='--check')check=true;
+  else if(a==='--prefix')prefix=argv[++i]||'';
+  else if(a==='--lang')lang=argv[++i]||'';
+  else if(!a.startsWith('-')&&!file)file=a;
+  else throw Error(`未知参数：${a}；用法：node --env-file=.env scripts/enroll-voice.mjs <参考.wav> [--check] [--prefix closureen] [--lang en]`);
+ }
+ if(!file)throw Error('用法：node --env-file=.env scripts/enroll-voice.mjs <参考.wav> [--check] [--prefix closureen] [--lang en]');
+ if(!/^[a-z0-9]{1,10}$/.test(prefix))throw Error('--prefix 需为 1–10 位小写字母或数字（例如 closureen）');
+ const language_hints=lang.split(',').map(s=>s.trim()).filter(Boolean);
+ if(!language_hints.length)throw Error('--lang 不能为空（例如 en 或 zh）');
+ return {file,check,prefix,language_hints};
+}
+
 async function main(){
- const [file,flag]=process.argv.slice(2);
- if(!file||!['--check',undefined].includes(flag)||process.argv.length>4)throw Error('用法：node --env-file=.env scripts/enroll-voice.mjs <参考.wav> [--check]');
+ const {file,check,prefix,language_hints}=parseArgs(process.argv.slice(2));
  const bytes=await readFile(file),info=inspectWav(bytes);
  const model=process.env.TTS_MODEL||'';
  if(model!=='cosyvoice-v3-flash')throw Error('当前脚本要求 TTS_MODEL=cosyvoice-v3-flash，音色与模型绑定');
  const url=endpoint(process.env.TTS_URL||'');
- if(flag==='--check'){console.log(JSON.stringify({sample:basename(file),model,...info}));return;}
+ if(check){console.log(JSON.stringify({sample:basename(file),model,prefix,language_hints,...info}));return;}
  const key=process.env.TTS_API_KEY||process.env.HOSTED_API_KEY||process.env.DASHSCOPE_API_KEY;
  if(!key)throw Error('缺少已有的百炼 TTS 密钥');
  async function call(input){
@@ -43,13 +59,13 @@ async function main(){
   if(!response.ok||data?.code)throw Error(`音色接口返回 ${response.status}：${String(data?.code||'unknown').slice(0,80)}`);
   return data?.output||{};
  }
- const created=await call({action:'create_voice',target_model:model,prefix:'kaltsit',audio:'data:audio/wav;base64,'+bytes.toString('base64'),language_hints:['zh']});
+ const created=await call({action:'create_voice',target_model:model,prefix,audio:'data:audio/wav;base64,'+bytes.toString('base64'),language_hints});
  const voiceId=created.voice_id;
  if(typeof voiceId!=='string'||!voiceId)throw Error('音色创建响应缺少 voice_id');
  console.log(`音色已创建：${voiceId}；等待就绪`);
  for(let attempt=0;attempt<30;attempt++){
   const queried=await call({action:'query_voice',voice_id:voiceId});
-  if(queried.status==='OK'){console.log(JSON.stringify({voice_id:voiceId,status:'OK',model,sample:basename(file),...info}));return;}
+  if(queried.status==='OK'){console.log(JSON.stringify({voice_id:voiceId,status:'OK',model,prefix,language_hints,sample:basename(file),...info}));return;}
   if(queried.status!=='DEPLOYING')throw Error(`音色状态：${String(queried.status||'unknown').slice(0,80)}；voice_id=${voiceId}`);
   await new Promise(resolve=>setTimeout(resolve,1000));
  }

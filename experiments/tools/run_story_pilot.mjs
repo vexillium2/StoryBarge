@@ -76,13 +76,24 @@ export function extractRuntimeGlossary(runtime) {
       if (!GLOSSARY_STOPWORDS.has(w)) counts.set(w, (counts.get(w) || 0) + 1);
     }
   }
-  return [...counts.entries()]
+  const list = [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 12)
     .map(([w]) => w);
+  for (const ent of runtime.story_entities || []) {
+    const clean = String(ent || '').trim();
+    if (clean && !list.includes(clean)) list.push(clean);
+  }
+  return list.slice(0, 16);
 }
 
-export function createConditionCController(arm, runtime) {
+export function detectCaseLanguage(runtime, optLang = 'auto') {
+  if (optLang === 'zh' || optLang === 'en') return optLang;
+  const sample = `${runtime?.story_title || ''} ${runtime?.sections?.[0]?.text || ''}`;
+  return /[\u4e00-\u9fff]/.test(sample) ? 'zh' : 'en';
+}
+
+export function createConditionCController(arm, runtime, language = 'en') {
   const cfg = CONDITION_C_CONFIGS[arm];
   if (!cfg) return null;
   const units = (runtime.sections || []).map(s => ({id: s.section_id, text: s.text}));
@@ -90,6 +101,7 @@ export function createConditionCController(arm, runtime) {
     title: runtime.story_title || '',
     units,
     glossary: extractRuntimeGlossary(runtime),
+    language,
     epistemicGating: cfg.epistemicGating,
     horizonPacing: cfg.horizonPacing,
   });
@@ -112,6 +124,10 @@ function parseArgs(argv) {
     omniVad: null,
     omniVoice: null,
     omniModel: null,
+    userVoice: null,
+    assistantVoice: null,
+    assistantInstruction: null,
+    lang: 'auto',
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -134,7 +150,14 @@ function parseArgs(argv) {
     else if (a === '--omni-vad') out.omniVad = argv[++i];
     else if (a === '--omni-voice') out.omniVoice = argv[++i];
     else if (a === '--omni-model') out.omniModel = argv[++i];
+    else if (a === '--user-voice') out.userVoice = argv[++i];
+    else if (a === '--assistant-voice') out.assistantVoice = argv[++i];
+    else if (a === '--assistant-instruction') out.assistantInstruction = argv[++i];
+    else if (a === '--lang') out.lang = argv[++i];
     else throw new Error(`Unknown flag: ${a}`);
+  }
+  if (!['auto', 'zh', 'en'].includes(out.lang)) {
+    throw new Error(`Invalid --lang '${out.lang}'. Expected auto, zh, or en.`);
   }
   for (const arm of out.arms) {
     if (!VALID_ARMS.includes(arm)) {
@@ -148,17 +171,41 @@ function parseArgs(argv) {
  * Shared narrator system prompt for A, B0, and B1.
  * Uses ONLY `runtime` fields (never touches `eval_sealed`).
  */
-export function buildStorySystemPrompt(runtime, arm = 'barge_only') {
+export function buildStorySystemPrompt(runtime, arm = 'barge_only', language = 'en') {
+  const isZh = language === 'zh';
   const storyBody = runtime.sections
     .map(s => `[Section ${s.section_id}]\n${s.text}`)
     .join('\n\n');
   if (arm === 'barge_strong_prompt') {
+    if (isZh) {
+      return [
+        `交互式讲故事模式 —— 故事：《${runtime.story_title}》。`,
+        `请严格遵守以下规则（仅在主动讲述正文期间覆盖默认简短篇幅限制）：`,
+        formatSharedStoryPolicy('zh'),
+        ``,
+        `故事正文（当听众要求讲故事或继续讲时，按顺序自然讲述全部剩余段落直到结局，不要提前停下或概括；遇到“[Speech was interrupted here.]”或被打断后恢复时，找到听众实际听到的最后一句，紧接着下一句未讲的句子继续讲）：`,
+        storyBody,
+      ].join('\n');
+    }
     return [
       `Interactive Storytelling Mode — Story: "${runtime.story_title}".`,
       `Follow these STRICT rules (override default brief-reply length ONLY while actively narrating):`,
-      formatSharedStoryPolicy(),
+      formatSharedStoryPolicy('en'),
       ``,
       `Story Text (when asked to tell or continue the story, narrate all remaining sections continuously in order through the final section without stopping early or summarizing; when resuming after "[Speech was interrupted here.]", locate the exact last confirmed words and continue from the very next unspoken sentence inside that same section):`,
+      storyBody,
+    ].join('\n');
+  }
+  if (isZh) {
+    return [
+      `交互式讲故事模式 —— 故事：《${runtime.story_title}》。`,
+      `规则（讲述正文期间不受默认两三句字数限制）：`,
+      `1. 当听众请你讲故事时，请用自然生动的中文口语按顺序从 Section 1 一直讲到最后一节，不要只用一两句话概括，也不要跳过段落。`,
+      `2. 如果听众在途中打断提问（故事问题或现实常识问题），请只根据已经讲过的部分用 2–3 句简洁口语回答。严禁剧透后面还没讲到的剧情。`,
+      `3. 听众在途中提出改名或故事结束后的约定等要求时，后续讲述与结尾必须遵守。`,
+      `4. 当听众请你从刚才中断的地方继续讲时，直接从断点处往后讲完剩余内容，不要从头重复。`,
+      ``,
+      `故事正文：`,
       storyBody,
     ].join('\n');
   }
@@ -175,12 +222,14 @@ export function buildStorySystemPrompt(runtime, arm = 'barge_only') {
   ].join('\n');
 }
 
-export function buildOmniInstructions(runtime) {
-  const persona = [
-    'You are a warm, patient children’s reading teacher and interactive voice storyteller.',
-    'Speak only in natural English suited for aloud voice narration; keep all content child-safe (ages 5–12).',
-  ].join(' ');
-  return `${persona}\n\n${buildStorySystemPrompt(runtime, 'barge_strong_prompt')}`;
+export function buildOmniInstructions(runtime, language = 'en') {
+  const persona = language === 'zh'
+    ? '你是一位温和、耐心的中文交互式数字人故事讲述者。请只用自然生动的中文口语讲述和对话，不要输出 Markdown 或标签。'
+    : [
+        'You are a warm, patient children’s reading teacher and interactive voice storyteller.',
+        'Speak only in natural English suited for aloud voice narration; keep all content child-safe (ages 5–12).',
+      ].join(' ');
+  return `${persona}\n\n${buildStorySystemPrompt(runtime, 'barge_strong_prompt', language)}`;
 }
 
 /**
@@ -564,9 +613,10 @@ function runDryCheck(selected, opts) {
 
   // 1. Validate prompts stay within server.mjs 12000-char limit & zero eval_sealed leakage (all arms)
   for (const c of selected) {
+    const lang = detectCaseLanguage(c.runtime, opts.lang);
     for (const arm of opts.arms) {
       if (CONDITION_C_CONFIGS[arm]) {
-        const ctrl = createConditionCController(arm, c.runtime);
+        const ctrl = createConditionCController(arm, c.runtime, lang);
         const t1 = ctrl.onUserUtterance(c.runtime.turns.start_story.text);
         const sys1 = t1.messages[0].content;
         if (sys1.length > 12000) {
@@ -576,7 +626,7 @@ function runDryCheck(selected, opts) {
           throw new Error(`[${c.case_id}/${arm}] eval_sealed leaked into Condition C Turn 1 prompt!`);
         }
         const s0 = c.runtime.sections[0].text;
-        const firstSentence = s0.split(/(?<=[.!?])\s+/)[0] || s0.slice(0, 80);
+        const firstSentence = s0.split(/(?<=[.!?。！？])\s*/)[0] || s0.slice(0, 80);
         ctrl.onInterrupted({heardText: firstSentence, generatedText: s0, playedMs: 6000, totalSynthMs: 18000});
         const t2 = ctrl.onUserUtterance(c.runtime.turns.barge_in_qa.text);
         const sys2 = t2.messages[0].content;
@@ -595,7 +645,7 @@ function runDryCheck(selected, opts) {
         continue;
       }
       if (OMNI_ARMS.has(arm)) {
-        const inst = buildOmniInstructions(c.runtime);
+        const inst = buildOmniInstructions(c.runtime, lang);
         if (inst.length > 12000) {
           throw new Error(`[${c.case_id}/${arm}] Omni instructions is ${inst.length} chars (> 12000)`);
         }
@@ -604,7 +654,7 @@ function runDryCheck(selected, opts) {
         }
         continue;
       }
-      const prompt = buildStorySystemPrompt(c.runtime, arm);
+      const prompt = buildStorySystemPrompt(c.runtime, arm, lang);
       if (prompt.length > 12000) {
         throw new Error(`[${c.case_id}/${arm}] story system prompt is ${prompt.length} chars (> 12000 server.mjs limit)`);
       }
@@ -612,9 +662,9 @@ function runDryCheck(selected, opts) {
         throw new Error(`[${c.case_id}/${arm}] eval_sealed content leaked into runtime system prompt!`);
       }
     }
-    const baseLen = buildStorySystemPrompt(c.runtime, 'barge_only').length;
-    const strongLen = buildStorySystemPrompt(c.runtime, 'barge_strong_prompt').length;
-    const cFullCtrl = createConditionCController('c_full', c.runtime);
+    const baseLen = buildStorySystemPrompt(c.runtime, 'barge_only', lang).length;
+    const strongLen = buildStorySystemPrompt(c.runtime, 'barge_strong_prompt', lang).length;
+    const cFullCtrl = createConditionCController('c_full', c.runtime, lang);
     const cFullLen = cFullCtrl.onUserUtterance(c.runtime.turns.start_story.text).messages[0].content.length;
     const turns = c.runtime.turns;
     console.log(
@@ -719,7 +769,14 @@ async function runLive(selected, opts) {
   await mkdir(runFolder, {recursive: true});
   await mkdir(opts.fixtureDir, {recursive: true});
 
-  const ttsEnCfg = {...services.tts, voice: services.tts.voice_en || services.tts.voice};
+  const firstCaseLang = detectCaseLanguage(selected[0]?.runtime, opts.lang);
+  const ttsUserCfg = {
+    ...services.tts,
+    voice: opts.userVoice || (firstCaseLang === 'zh' ? services.tts.voice : services.tts.voice_en || services.tts.voice),
+  };
+  if (opts.userVoice || opts.assistantVoice || opts.assistantInstruction) {
+    console.log(`[voices] user_fixture=${ttsUserCfg.voice} assistant=${opts.assistantVoice || services.tts.voice_en || services.tts.voice}${opts.assistantInstruction ? ` | instruct="${opts.assistantInstruction}"` : ''}`);
+  }
   const clipCache = new Map();
 
   async function ensureClip(clipId, text) {
@@ -734,7 +791,7 @@ async function runLive(selected, opts) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           const blocks = [];
-          const tts = new CosyVoiceStream(ttsEnCfg, 1.0, {
+          const tts = new CosyVoiceStream(ttsUserCfg, 1.0, {
             sampleRate: 16000,
             onAudio: b => blocks.push(b),
           });
@@ -765,6 +822,7 @@ async function runLive(selected, opts) {
     const cid = caseObj.case_id;
     const split = caseObj.split;
     const runtime = caseObj.runtime;
+    const lang = detectCaseLanguage(runtime, opts.lang);
     const turns = runtime.turns;
 
     const startPcm = await ensureClip(`${cid}-t1-start`, turns.start_story.text);
@@ -779,7 +837,7 @@ async function runLive(selected, opts) {
     const microphone = new SyntheticMicrophone(recorder);
 
     const vadType = arm === 'omni_semantic_vad' ? 'semantic_vad' : omniCfg.vadType;
-    const instructions = buildOmniInstructions(runtime);
+    const instructions = buildOmniInstructions(runtime, lang);
 
     const events = [];
     const runs = [];
@@ -1161,6 +1219,7 @@ async function runLive(selected, opts) {
     const cid = caseObj.case_id;
     const split = caseObj.split;
     const runtime = caseObj.runtime;
+    const lang = detectCaseLanguage(runtime, opts.lang);
     const turns = runtime.turns;
 
     const startPcm = await ensureClip(`${cid}-t1-start`, turns.start_story.text);
@@ -1169,8 +1228,8 @@ async function runLive(selected, opts) {
     const detourPcm = await ensureClip(`${cid}-t3-detour`, turns.detour_and_constraint.text);
     const resumePcm = await ensureClip(`${cid}-t4-resume`, turns.resume_story.text);
 
-    const memoryController = createConditionCController(arm, runtime);
-    const history = memoryController ? [] : [{role: 'system', content: buildStorySystemPrompt(runtime, arm)}];
+    const memoryController = createConditionCController(arm, runtime, lang);
+    const history = memoryController ? [] : [{role: 'system', content: buildStorySystemPrompt(runtime, arm, lang)}];
     const runs = [];
     const substantiveRuns = () => runs.filter(r => r.cancellation_reason !== 'continued_input');
     const events = [];
@@ -1246,7 +1305,7 @@ async function runLive(selected, opts) {
 
     let epError = null;
     try {
-      await call.start({language: 'en', rate: opts.rate});
+      await call.start({language: lang, rate: opts.rate, ...(opts.assistantVoice ? {voice: opts.assistantVoice} : {}), ...(opts.assistantInstruction ? {instruction: opts.assistantInstruction} : {})});
 
       // --- Turn 1: Start storytelling ---
       await microphone.play(startPcm);
@@ -1505,7 +1564,7 @@ async function runLive(selected, opts) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const allCases = JSON.parse(await readFile(opts.casesPath, 'utf8'));
+  const allCases = JSON.parse((await readFile(opts.casesPath, 'utf8')).replace(/^\uFEFF/, ''));
   const selected = allCases.filter(c => {
     if (opts.onlyCase && c.case_id !== opts.onlyCase) return false;
     if (opts.onlyCases && !opts.onlyCases.includes(c.case_id)) return false;

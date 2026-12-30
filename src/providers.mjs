@@ -59,9 +59,9 @@ export async function chat(c,messages,fetcher=fetch,language='zh'){
  const answer=data.choices?.[0]?.message?.content;if(typeof answer!=='string'||!answer.trim())throw new ApiError('LLM 没有返回有效文本');
  return {answer,usage:data.usage||null,request_id:data.id||null};
 }
-export async function synthesize(c,text,rate=1,fetcher=fetch,language='zh'){
- if(!c.voice)throw new ApiError('TTS_VOICE 未配置',503);
- const voice=language==='en'&&c.voice_en?c.voice_en:c.voice;
+export async function synthesize(c,text,rate=1,fetcher=fetch,language='zh',voiceOverride=null){
+ const voice=voiceOverride||(language==='en'&&c.voice_en?c.voice_en:c.voice);
+ if(!voice)throw new ApiError('TTS_VOICE 未配置',503);
  const options=c.kind==='dashscope-tts'?body({model:c.model,input:{text,voice,format:'wav',sample_rate:24000,rate,seed:0}}):c.kind==='openai'?body({model:c.model,input:text,voice,response_format:'wav',speed:rate}):null;
  if(!options)throw new ApiError('TTS_KIND 不支持',400);
  const response=await request(c,options,fetcher);let bytes,usage=null;

@@ -13,7 +13,7 @@ export function speechIntent(text,language='zh'){
  if(/^(?:请)?(?:结束通话|停止通话|挂断|挂电话)(?:吧|谢谢)?$/.test(normalized))return 'end_call';
  if(/^(?:请|麻烦你)?(?:停止|停一下|先停一下|停下|先停|别说了|不要说了|安静|stop)(?:一下|吧|谢谢)?$/.test(normalized))return 'stop';
  if(/^(?:请|麻烦你)?(?:别|别说|不要说|停一|先停一)$/.test(normalized))return 'control_prefix';
- if(/^(?:嗯|恩|啊|哦|噢|呃|好|好的|好呀|好啊|是的|是|对|对的|没错|赞同|同意|明白|明白了|知道了|收到|谢谢|继续|ok|okay|yes|yeah)+$/.test(normalized))return 'backchannel';
+ if(/^(?:嗯|恩|啊|哦|噢|呃|好|好的|好呀|好啊|是的|是|对|对的|没错|赞同|同意|明白|明白了|知道了|收到|谢谢|继续|继续说|继续讲|接着说|接着讲|在听|我在听|ok|okay|yes|yeah)+$/.test(normalized))return 'backchannel';
  return 'content';
 }
 export class EnergyVAD{

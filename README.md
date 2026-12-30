@@ -3,7 +3,56 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 **Real-Time Spoken Storytelling Digital Human with Barge-In and Spoken-State Memory**  
-*(CUHK-Shenzhen CSC5051 NLP Final Project — Track C8)*
+*(CUHK-Shenzhen CSC5051/CSC6052/MDS5110 NLP Final Project — Track C8)*
+
+> **Research Question:** Under asynchronous streaming generation and mid-sentence barge-in, how can a speech-driven digital human maintain an exact listener epistemic boundary ($K_{\text{heard}}$) while jointly balancing turn latency, spoiler safety, long-horizon constraints, and audio efficiency?
+
+📄 **Showcase & Docs:** [🌐 Online Interactive Showcase](https://vexillium2.github.io/StoryBarge/) · [🔍 25% Blind Audit Workbench](https://vexillium2.github.io/StoryBarge/audit.html) · [📊 Evaluation Case Study](docs/EVALUATION_CASE_STUDY.md) · [Report Draft (EN)](docs/report/StoryBarge_Report_Draft.md) · [Report Draft (ZH)](docs/report/StoryBarge_Report_Draft.zh-CN.md) · [LaTeX Source](docs/report/latex/main.tex)
+
+## Live Demo & Evaluation Showcase
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/demo_live2d_chibi.png" alt="StoryBarge Live2D Chibi Closure in mid-detour state with zero spoilers" width="100%" />
+      <br />
+      <sub><b>Live2D Chibi Closure · Full (C)</b> — <code>66% 已听</code>, <code>Sec 5</code> locked, Turn-2 zero-spoiler answer &amp; <code>ACTIVE</code> constraint (2.5 s wasted / 97.4% util.)</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/demo_spine_fullbody.png" alt="StoryBarge Spine 3.8 Closure showing Naive Barge failure contrast" width="100%" />
+      <br />
+      <sub><b>Spine 3.8 Closure · Naive Barge (B0)</b> — Same-script failure contrast: phantom context, <code>DROPPED</code> constraint &amp; 60.3 s wasted TTS (58% util.)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/blind_audit_workbench.png" alt="25% Stratified Blind Human Audit Workbench" width="100%" />
+      <br />
+      <sub><b>25% Stratified Blind Human Audit</b> — Hidden arm IDs, heard cutoff bookmark, gold card &amp; 4-step root-cause rubric (<a href="https://vexillium2.github.io/StoryBarge/audit.html">try live</a>)</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/fig3_results.png" alt="Held-out benchmark results and orthogonal ablation chart" width="100%" />
+      <br />
+      <sub><b>76-Episode Held-Out Results</b> — Efficiency vs. All-6 frontier &amp; orthogonal gating (6/6 vs. 1/6) / pacing (5/6 vs. 1/6) ablations</sub>
+    </td>
+  </tr>
+</table>
+
+## Headline Held-Out Results (76 Blinded Episodes, 12 Frozen Stories)
+
+| Method | Stop / TTFA (ms) | Canc. TTS (s) | Util. (%) | Spoiler-Bait (No-Spoil) | Deferred-Q (Const.) | All-6 (%) |
+|---|---:|---:|---:|---:|---:|---:|
+| Naive Barge (`B0`) | 681 / 1,837 | 130.1 | 24.9 | 2/6 | 3/6 | 0 |
+| Prompt+Trunc (`B1+`) | 656 / 1,817 | 171.0 | 56.8 | 5/6 | 1/6 | 42 |
+| Omni-RT (`qwen3.8-omni-flash-realtime`) | **328** / **1,360** | **23.7** | 20.0 | 5/6 | 2/6 | 25 |
+| **StoryBarge Full (`C`)** | 655 / 1,816 | 31.6 | 67.2 | **6/6** | **5/6** | **67** |
+| C w/o Gate | 676 / 1,796 | 28.9 | **73.4** | **1/6** | **5/6** | 42 |
+| C w/o Pace | 660 / 1,757 | 146.8 | 42.3 | **6/6** | 1/6 | 8 |
+| *Turn-Taking (`A`, anchor $n=4$)* | *— / 157,643* | *—* | *100.0* | *—* | *—* | *0* |
+
+- **Main gain:** `Full (C)` reaches **67% (8/12) All-6**, significantly beating `Naive Barge` (0/12, Fisher $p=0.001$) and `C w/o Pace` (1/12, $p=0.009$), and cutting canceled TTS **5.4×** vs. interrupted `Prompt+Trunc` runs (171.0 s → 31.6 s) at matched latency.
+- **Orthogonal ablations:** Physical epistemic gating drives **Spoiler-Bait** defense (**6/6 vs. 1/6**, $p=0.015$); single-section pacing drives **Deferred-Question** adherence (**5/6 vs. 1/6**, $p=0.080$) and cuts canceled TTS **4.6×**.
+- **Blind author audit:** 25% stratified slice (19 episodes, 114 binary labels) achieves **86.8%** pooled All-6 agreement ($\kappa=0.622$) and **94.7%** on the four core metrics (T3-QA, No-Spoil, No-Skip, Const.).
 
 StoryBarge is a full-duplex voice digital human (Live2D + streaming ASR + LLM + streaming TTS / Qwen-Omni-Realtime) and a controlled benchmark suite studying what breaks *after* a listener interrupts an AI storyteller mid-sentence:
 
@@ -54,7 +103,7 @@ StoryBarge is a full-duplex voice digital human (Live2D + streaming ASR + LLM + 
 
 ### 1. Clone, Install, and Configure `.env`
 ```bash
-git clone <YOUR_GITHUB_REPO_URL>
+git clone https://github.com/vexillium2/StoryBarge.git
 cd StoryBarge
 npm install
 cp .env.bailian.example .env

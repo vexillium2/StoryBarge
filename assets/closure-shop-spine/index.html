@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>可露希尔 商店 Spine 模型预览</title>
+<style>
+  html,body{margin:0;height:100%;background:#1b1d24;color:#e8e6e1;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}
+  .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+  h1{font-size:16px;font-weight:500;opacity:.75;margin:0}
+  p{font-size:13px;opacity:.5;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>可露希尔 · 采购中心商店模型（Spine 3.8）</h1>
+  <p>点击角色触发 Introduce，拖拽可移动</p>
+</div>
+<script
+  src="https://cdn.jsdelivr.net/npm/ark-waifu@1.0.1/dist/ark-waifu.loader.js"
+  data-manifest="./manifest.json"
+  data-tips-url="./tips.json"
+  data-width="420"
+  data-height="520"
+  data-z-index="10"
+  data-draggable="true"
+  data-click-action="touch"
+  data-default-action="idle"
+  data-max-dpr="1.5"
+  data-fps-limit="30"></script>
+</body>
+</html>

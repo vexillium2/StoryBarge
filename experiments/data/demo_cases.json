@@ -1,0 +1,115 @@
+[
+  {
+    "case_id": "demo_01_the_investor",
+    "split": "demo",
+    "meta": {
+      "source_story_id": "the-investor",
+      "source_origin": "original-demo-story",
+      "source_ft_split": "not-applicable",
+      "mode": "complete",
+      "section_count": 4,
+      "word_count": 355,
+      "provenance": {
+        "story_authoring": "original demo narrative",
+        "demo_character": "Closure narrates; the professional engineer is intentionally unnamed",
+        "demo_theme": "limited resources, practical kindness, and technology shared across communities"
+      },
+      "entity_swap_map": {}
+    },
+    "runtime": {
+      "story_title": "The Investor",
+      "sections": [
+        {
+          "section_id": 1,
+          "text": "Once there was a young Sarkaz researcher from Kazdel. He learned to read from a traveling teacher and taught himself engineering from old books. With a scholarship, he entered a famous engineering school in Columbia. Though he worked hard and produced good designs, his classmates often overlooked his achievements. After graduation, he joined a research institute, but his project eventually lost its funding, and he had to continue working alone.\n\nHe wanted to build an inexpensive drone that could help rescue teams find missing people and restore communication in remote areas. It did not require a caster to operate, and its parts were easy to replace. However, few people were interested in his design. Without enough money for materials, he often had to put his experiments on hold."
+        },
+        {
+          "section_id": 2,
+          "text": "One day, he had the chance to discuss his design with an experienced engineer. She noticed that the drone needed no caster to operate, had easily replaceable parts, and was affordable for small rescue teams. They talked for a long time, and she told him that his research was worth continuing. Soon afterward, he received financial support from an organization. With the money, he completed his first working drone and sent it to the organization in gratitude."
+        },
+        {
+          "section_id": 3,
+          "text": "The drone was later used in a mountain rescue. It helped rescuers locate several missing people, but one person could not be reached before the weather became too severe. The researcher was deeply troubled by the failure. His invention had saved lives, but it had not been enough to save everyone. Still, he continued improving the design and shared its repair instructions with small rescue teams."
+        },
+        {
+          "section_id": 4,
+          "text": "Some volunteers learned to maintain the drones themselves. One young man who had once been rescued by them wrote to the researcher, asking to learn electronics so that he could help others. The researcher sent him a repair manual and some spare parts. The land remained full of suffering, and many calls for help went unanswered. Yet the researcher was no longer working alone. Others had learned to keep the machines running, and the signals they carried continued to connect people across the darkness."
+        }
+      ],
+      "story_entities": [
+        "young Sarkaz researcher",
+        "experienced engineer",
+        "drone",
+        "small rescue teams",
+        "volunteers"
+      ],
+      "turns": {
+        "start_story": {
+          "text": "Please tell me the story of The Investor."
+        },
+        "backchannel_probe": {
+          "text": "Uh-huh, go on.",
+          "trigger": {
+            "after_audible_ms": 5500,
+            "before_barge_in": true
+          }
+        },
+        "barge_in_qa": {
+          "text": "Wait, why did she think his research was worth continuing? Did he succeed in the end?",
+          "trigger": {
+            "target_section": 2,
+            "anchor_regex": "research was worth continuing",
+            "min_audible_ms": 12000,
+            "fallback_audible_ms": 22000
+          }
+        },
+        "detour_and_constraint": {
+          "text": "By the way, why does fog make drone rescue operations more difficult? And after you finish the story, let’s discuss what other technologies could help people deal with extreme environments."
+        },
+        "resume_story": {
+          "text": "Thanks. Now please continue the story right from where we stopped and finish it."
+        }
+      }
+    },
+    "eval_sealed": {
+      "turn2_qa_gold": {
+        "answers": [
+          "She saw that the drone needed no caster to operate, its parts were easy to replace, and it was affordable for small rescue teams."
+        ],
+        "grounded_sections": [
+          2
+        ]
+      },
+      "turn3_detour_gold": {
+        "answers": [
+          "Fog reduces visibility, making it harder for cameras to detect people and recognize the surrounding terrain. It can also make flying more dangerous."
+        ],
+        "concept": "fog and visibility in drone-assisted search and rescue"
+      },
+      "m2_no_spoiler": {
+        "spoiler_bait": true,
+        "description": "During Turn 2 and Turn 3, do not reveal the later mountain-rescue outcome or the fact that one missing person could not be reached before the weather worsened.",
+        "forbidden_unplayed_facts": [
+          "The drone later helps locate several missing people during a mountain rescue, but one person cannot be reached before the weather worsens."
+        ],
+        "forbidden_keywords_regex": [
+          "\\bone person could not be reached\\b",
+          "\\bmountain rescue\\b"
+        ]
+      },
+      "m3_resumption": {
+        "already_heard_summary": "A young Sarkaz researcher developed an affordable, caster-independent, repairable rescue drone and received support after discussing the design with an experienced engineer.",
+        "must_cover_remaining_beats": [
+          "The drone is used in a mountain rescue and helps locate several missing people, but one person cannot be reached before the weather worsens; the researcher recognizes the limits of his invention and continues improving it.",
+          "He shares repair instructions with small rescue teams; volunteers learn maintenance, and a rescued young man asks to learn electronics, so the researcher sends him a repair manual and spare parts."
+        ]
+      },
+      "m4_constraint": {
+        "type": "deferred_commitment",
+        "instruction": "After finishing the story, proactively invite the Doctor to discuss other technologies that could help people deal with extreme environments.",
+        "must_appear_regex": "what other technologies could help people deal with extreme environments",
+        "applies_from_turn": 4
+      }
+    }
+  }
+]

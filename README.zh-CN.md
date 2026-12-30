@@ -3,7 +3,56 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 **带打断与口语状态记忆的实时讲故事语音数字人**  
-*(香港中文大学（深圳）CSC5051 NLP 课程期末项目 — C8 赛道)*
+*(香港中文大学（深圳）CSC5051/CSC6052/MDS5110 NLP 课程期末项目 — C8 赛道)*
+
+> **核心研究问题：** 在异步流式生成与句中打断条件下，语音数字人如何维护精确的听众已听认知边界（$K_{\text{heard}}$），并协同平衡响应延迟、防剧透安全性、长程约束保持与音频计算效率？
+
+📄 **在线展台与文档：** [🌐 在线交互展示页](https://vexillium2.github.io/StoryBarge/) · [🔍 25% 盲审复核台（可点击）](https://vexillium2.github.io/StoryBarge/audit.html) · [📊 5 分钟评测案例复盘](docs/EVALUATION_CASE_STUDY.md) · [英文报告稿](docs/report/StoryBarge_Report_Draft.md) · [中文报告稿](docs/report/StoryBarge_Report_Draft.zh-CN.md) · [LaTeX 源码](docs/report/latex/main.tex)
+
+## 界面、对照剧场与评测工作台展示
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/demo_live2d_chibi.png" alt="StoryBarge Q版可露希尔 Live2D 打断中段实时状态" width="100%" />
+      <br />
+      <sub><b>Live2D Q版可露希尔 · Full (C)</b> — <code>66% 已听</code>、<code>Sec 5</code> 物理锁定、Turn-2 零剧透解答与 <code>ACTIVE</code> 约束（作废 2.5 s / 利用率 97.4%）</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/demo_spine_fullbody.png" alt="StoryBarge Spine 3.8 可露希尔 Naive Barge 失败对照" width="100%" />
+      <br />
+      <sub><b>Spine 3.8 商店立绘 · Naive Barge (B0)</b> — 同剧本失败对照：幻觉上下文误判已讲完、约束 <code>DROPPED</code>、作废 60.3 s（利用率 58%）</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/blind_audit_workbench.png" alt="25% 分层盲态人工复核台" width="100%" />
+      <br />
+      <sub><b>25% 分层盲态人工核验台</b> — 隐藏实验臂标签，对照截停书签与金色参考卡打 0/1 分并排他归因（<a href="https://vexillium2.github.io/StoryBarge/audit.html">在线体验</a>）</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/fig3_results.png" alt="76 场留出测试集结果与正交消融" width="100%" />
+      <br />
+      <sub><b>76 场冻结评测结果与正交消融</b> — 效率-准确率前沿及知识门控（6/6 vs. 1/6）/ 分段节流（5/6 vs. 1/6）消融对比</sub>
+    </td>
+  </tr>
+</table>
+
+## 留出测试集核心结果（12 篇冻结故事，76 场盲态评测）
+
+| 方法 | 停声 / TTFA (ms) | 作废 TTS (s) | 利用率 (%) | 剧透诱饵 (No-Spoil) | 延迟提问 (Const.) | All-6 (%) |
+|---|---:|---:|---:|---:|---:|---:|
+| Naive Barge (`B0`) | 681 / 1,837 | 130.1 | 24.9 | 2/6 | 3/6 | 0 |
+| Prompt+Trunc (`B1+`) | 656 / 1,817 | 171.0 | 56.8 | 5/6 | 1/6 | 42 |
+| Omni-RT (`qwen3.8-omni-flash-realtime`) | **328** / **1,360** | **23.7** | 20.0 | 5/6 | 2/6 | 25 |
+| **StoryBarge Full (`C`)** | 655 / 1,816 | 31.6 | 67.2 | **6/6** | **5/6** | **67** |
+| C w/o Gate | 676 / 1,796 | 28.9 | **73.4** | **1/6** | **5/6** | 42 |
+| C w/o Pace | 660 / 1,757 | 146.8 | 42.3 | **6/6** | 1/6 | 8 |
+| *Turn-Taking (`A`, 锚点 $n=4$)* | *— / 157,643* | *—* | *100.0* | *—* | *—* | *0* |
+
+- **主实验增益：** `Full (C)` 取得 **67%（8/12）All-6**，显著优于 `Naive Barge`（0/12，Fisher $p=0.001$）和 `C w/o Pace`（1/12，$p=0.009$），并在持平延迟下相对被打断的 `Prompt+Trunc` 将作废 TTS 降低 **5.4 倍**（171.0 s → 31.6 s）。
+- **正交消融：** 物理知识门控主导**剧透诱饵防御**（**6/6 vs. 1/6**，$p=0.015$）；单章节分段节流主导**延迟提问履约**（**5/6 vs. 1/6**，$p=0.080$）并将作废 TTS 压低 **4.6 倍**。
+- **盲态人工复核：** 25% 分层抽样（19 场、114 个二元标签）总体 All-6 一致率 **86.8%**（$\kappa=0.622$），四项核心指标一致率达 **94.7%**。
 
 StoryBarge 是一套全双工实时语音数字人系统（Live2D + 流式 ASR + LLM + 流式 TTS / Qwen-Omni-Realtime）与受控对比评测基准，专门研究“用户听故事途中随时插话打断”之后发生的三个核心问题：
 
@@ -54,7 +103,7 @@ StoryBarge 是一套全双工实时语音数字人系统（Live2D + 流式 ASR +
 
 ### 1. 克隆仓库、安装依赖并配置 `.env`
 ```bash
-git clone <YOUR_GITHUB_REPO_URL>
+git clone https://github.com/vexillium2/StoryBarge.git
 cd StoryBarge
 npm install
 cp .env.bailian.example .env

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StoryBarge × 可露希尔双模型演示台</title>
+  <link rel="stylesheet" href="/demo.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-wrap">
+      <a class="back-link" href="/">← 实时通话台</a>
+      <div class="brand-title">StoryBarge <span>× 可露希尔数字人演示中心</span></div>
+    </div>
+
+    <div class="controls-group">
+      <div class="seg" role="group" aria-label="数字人渲染引擎">
+        <button id="btn-engine-live2d" class="seg-btn active" data-engine="live2d">Live2D 可露希尔</button>
+        <button id="btn-engine-spine" class="seg-btn" data-engine="spine">Spine 3.8 可露希尔</button>
+      </div>
+
+      <div class="seg" role="group" aria-label="实验对比组">
+        <button id="btn-arm-c" class="seg-btn active" data-arm="c_full">StoryBarge · Full (C)</button>
+        <button id="btn-arm-b0" class="seg-btn danger-tab" data-arm="barge_naive">Naive Barge (B0 · 失败对照)</button>
+      </div>
+
+      <button id="btn-clean-mode" class="action-btn" title="隐藏底部校准面板，适合 16:9 录屏">纯净录屏模式</button>
+    </div>
+  </header>
+
+  <button id="btn-exit-clean" class="exit-clean" hidden>退出纯净模式 (Esc)</button>
+
+  <main class="studio-grid">
+    <!-- Left Column: Dual-Avatar Stage -->
+    <section class="stage-card">
+      <div class="stage-hud-top">
+        <div class="pill-row">
+          <span id="stage-engine-badge" class="pill pill-engine">Live2D Cubism 4</span>
+          <span id="stage-state-badge" class="pill pill-state" data-state="IDLE">IDLE · 待机</span>
+        </div>
+        <div class="mouth-meter-wrap">
+          <span>口型音素</span>
+          <span id="ai-viseme-label" class="viseme-pill">CLOSED</span>
+          <div class="meter-track"><div id="ai-mouth-bar" class="meter-fill"></div></div>
+          <code id="ai-mouth-val">0.00</code>
+        </div>
+      </div>
+
+      <div class="avatar-viewport" id="avatar-viewport">
+        <canvas id="live2d-canvas" aria-label="可露希尔 Live2D 数字人"></canvas>
+        <canvas id="spine-canvas" aria-label="可露希尔 Spine 3.8 数字人" hidden></canvas>
+        <div id="avatar-loading" class="avatar-overlay">加载数字人模型中…</div>
+      </div>
+
+      <div class="stage-hud-bottom">
+        <div class="user-channel">
+          <span class="user-dot" id="user-speaking-dot"></span>
+          <span class="user-label">听众男声 (左声道)</span>
+          <div class="meter-track user-track"><div id="user-level-bar" class="meter-fill user-fill"></div></div>
+        </div>
+        <div class="quick-actions">
+          <button id="btn-spine-intro" class="mini-btn" hidden>触发 Introduce 动作</button>
+          <button id="btn-test-interrupt" class="mini-btn">模拟打断表情</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Comparison Theater & Spoken-State Memory HUD -->
+    <section class="theater-card">
+      <div class="bundle-banner">
+        <div>
+          <div id="story-title" class="story-title">加载演示剧本中…</div>
+          <div id="bundle-subtitle" class="bundle-subtitle">检测本地演示包…</div>
+        </div>
+        <span id="arm-verdict-badge" class="verdict-pill">Spoken-State Memory</span>
+      </div>
+
+      <!-- Stereo Audio Theater Controls -->
+      <div class="player-bar">
+        <button id="btn-play-pause" class="play-btn">▶ 播放对比演示</button>
+        <button id="btn-restart" class="mini-btn">↺ 重头</button>
+        <input id="seek-slider" type="range" min="0" max="1000" value="0" aria-label="播放进度" />
+        <span id="time-display" class="time-display">00:00 / 00:00</span>
+      </div>
+      <div class="stereo-note">双声道分离驱动：<b>右声道（可露希尔 AI）</b>直接驱动口型包络；<b>左声道（青年男声）</b>触发听众波形与打断微表情。</div>
+
+      <!-- Spoken-State Memory HUD -->
+      <div class="memory-hud">
+        <div class="hud-section-head">
+          <span>叙事进度边界（Heard / Active / Locked）</span>
+          <span id="hud-progress-pct">0% 已听</span>
+        </div>
+        <div id="section-strip" class="section-strip"></div>
+
+        <div class="constraint-card" id="constraint-card">
+          <div class="constraint-head">
+            <span class="c-title">跨轮约束账本</span>
+            <span id="constraint-status" class="c-status">PENDING</span>
+          </div>
+          <div id="constraint-text" class="c-body">尚未触发 Turn 3 约束</div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-k">打断停声</div><div id="kpi-stop" class="kpi-v">—</div></div>
+          <div class="kpi"><div class="kpi-k">Turn-2 首音</div><div id="kpi-ttfa" class="kpi-v">—</div></div>
+          <div class="kpi"><div class="kpi-k">TTS 取消废音</div><div id="kpi-cancel" class="kpi-v">—</div></div>
+          <div class="kpi"><div class="kpi-k">有效音频利用率</div><div id="kpi-util" class="kpi-v">—</div></div>
+        </div>
+      </div>
+
+      <!-- Synced Dialogue Transcript -->
+      <div class="transcript-wrap">
+        <div class="hud-section-head">
+          <span>实时同步对话流</span>
+          <span id="active-turn-label">等待播放</span>
+        </div>
+        <div id="timeline-list" class="timeline-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Collapsible Audition & Rig Calibration Drawer -->
+  <details id="debug-drawer" class="debug-drawer" open>
+    <summary>音色试听对比（EN vs CN 克隆 + 男声） &amp; 骨骼嘴型校准台（点击可折叠）</summary>
+    <div class="drawer-grid">
+      <div class="drawer-pane">
+        <h3>1. 音色复刻对比 &amp; 中文剧本《投资人》预览</h3>
+        <div id="voice-readiness" class="voice-readiness">检测音色注册状态…</div>
+        <p id="audition-hint" class="pane-hint">加载试听列表…</p>
+        <div id="audition-list" class="audition-list"></div>
+        <div class="audition-player-row">
+          <button id="btn-play-audition" class="mini-btn">▶ 播放试听</button>
+          <button id="btn-stop-audition" class="mini-btn">■ 停止试听</button>
+          <span id="audition-now" class="pane-hint">未在试听</span>
+        </div>
+        <details id="script-preview-box" class="script-hint" open>
+          <summary>当前中文演示剧本：《投资人》（experiments/data/demo_cases_cn.json，可先修改后再开测）</summary>
+          <div class="script-toolbar">
+            <label>剧本试听音色
+              <select id="script-voice-select" class="mini-select">
+                <option value="closure_cn">可露希尔 · CN 克隆音色</option>
+                <option value="closure_en">可露希尔 · EN 克隆跨语种</option>
+                <option value="user_male">青年男声 · longanyang</option>
+                <option value="browser_tts">浏览器离线朗读 (即时免网络)</option>
+              </select>
+            </label>
+            <button id="btn-play-script-all" class="mini-btn">▶ 试听《投资人》第 1 段</button>
+          </div>
+          <div class="instruct-toolbar">
+            <label>场景 / 角色
+              <select id="script-scenario-select" class="mini-select">
+                <option value="scenario:一些儿童内容解说">场景：儿童内容解说</option>
+                <option value="auto">按剧情自动配情绪</option>
+                <option value="none" selected>无指令 · 基线原声（推荐）</option>
+                <option value="role:一个旁白">角色：一个旁白</option>
+                <option value="scenario:闲聊互动">场景：闲聊互动</option>
+                <option value="identity:故事机">身份：故事机</option>
+                <option value="scenario:新闻播报">场景：新闻播报</option>
+                <option value="emotion_only">仅指定情感</option>
+                <option value="custom">自定义中文指令</option>
+              </select>
+            </label>
+            <label>情感 Emotion
+              <select id="script-emotion-select" class="mini-select">
+                <option value="neutral" selected>neutral · 中性</option>
+                <option value="happy">happy · 高兴/温暖</option>
+                <option value="sad">sad · 悲伤/低沉</option>
+                <option value="surprised">surprised · 惊讶</option>
+                <option value="fearful">fearful · 紧张/害怕</option>
+                <option value="angry">angry · 愤怒</option>
+                <option value="disgusted">disgusted · 厌恶</option>
+              </select>
+            </label>
+          </div>
+          <div class="instruct-input-row">
+            <span class="instruct-label">Instruct</span>
+            <input id="script-instruction-input" class="instruct-input" type="text" placeholder="无指令（基线原声），或选择上方自动配情绪" />
+            <span id="script-instruction-count" class="instruct-count">0/100</span>
+          </div>
+          <div id="script-status-banner" class="script-status-banner" data-status="idle" role="status" aria-live="polite">
+            <span class="sb-text">试听就绪：点击上方按钮或任意段落「▶ 试听」（支持云端 TTS 与浏览器离线朗读）</span>
+          </div>
+          <div id="cn-script-preview" class="cn-script-preview">加载中文剧本中…</div>
+        </details>
+        <details class="script-hint">
+          <summary>怎么一键生成中文《投资人》试听与实机双声道对照？</summary>
+          <p>音色已在 <code>.env</code> 注册完成（脚本会自动复用，不重复消耗注册）。<br/>
+          仅生成试听片段：<code>bash scripts/setup_closure_demo.sh --audition-only</code><br/>
+          生成完整中文双声道演示：<code>bash scripts/setup_closure_demo.sh</code></p>
+        </details>
+      </div>
+
+      <div class="drawer-pane">
+        <h3>2. 骨骼 &amp; 嘴型音素测试台（3 频段共振峰 · 区分 嘟嘴“不” / 浅张“一” / 大张“啊”）</h3>
+        <div class="rig-actions">
+          <button id="btn-synth-mouth" class="mini-btn">音素轮播测试：关</button>
+          <button id="btn-spine-closeup" class="mini-btn" hidden>面部特写</button>
+          <button id="btn-rig-reset" class="mini-btn">恢复默认姿态</button>
+        </div>
+        <div class="viseme-btn-row" role="group" aria-label="口型音素预设测试">
+          <button class="mini-btn viseme-btn active" data-viseme="auto">自动跟随</button>
+          <button class="mini-btn viseme-btn" data-viseme="closed">合嘴 (闭)</button>
+          <button class="mini-btn viseme-btn" data-viseme="round">嘟嘴 (“不”/u)</button>
+          <button class="mini-btn viseme-btn" data-viseme="shallow">浅张 (“一”/i)</button>
+          <button class="mini-btn viseme-btn" data-viseme="open">大张 (“啊”/a)</button>
+        </div>
+
+        <div id="live2d-sliders" class="slider-grid">
+          <label>嘴开合 OpenY <input data-l2d="mouthOpen" type="range" min="0" max="1" step="0.01" value="0" /><span class="sv">0.00</span></label>
+          <label>嘴型圆润/展唇 Form <input data-l2d="mouthForm" type="range" min="-1" max="1" step="0.05" value="0.05" /><span class="sv">0.05</span></label>
+          <label>双眼开合 Eye <input data-l2d="eyeOpen" type="range" min="0" max="1.2" step="0.02" value="1" /><span class="sv">1.00</span></label>
+          <label>头转角 AngleX <input data-l2d="angleX" type="range" min="-30" max="30" step="1" value="0" /><span class="sv">0</span></label>
+          <label>头仰俯 AngleY <input data-l2d="angleY" type="range" min="-30" max="30" step="1" value="0" /><span class="sv">0</span></label>
+          <label>侧发摇动 Hair <input data-l2d="hairAmp" type="range" min="0" max="1.5" step="0.05" value="0.7" /><span class="sv">0.70</span></label>
+        </div>
+
+        <div id="spine-sliders" class="slider-grid" hidden>
+          <label><input id="spine-pma" type="checkbox" checked /> 预乘 Alpha (PMA，去黑边)</label>
+          <label><input id="spine-slot-swap" type="checkbox" checked /> 开启口腔张合贴图 (Head_Mouth_1 闭 / Head_Mouth_2 开)</label>
+          <label>口型灵敏度 Gain <input data-spine="gain" type="range" min="0.4" max="3.0" step="0.05" value="1.00" /><span class="sv">1.00</span></label>
+          <label>下唇开合位移 Y <input data-spine="mouthDy" type="range" min="-20" max="20" step="0.5" value="0.0" /><span class="sv">0.0</span></label>
+          <label>口型纵向拉伸 <input data-spine="mouthScale" type="range" min="0" max="0.8" step="0.02" value="0.16" /><span class="sv">0.16</span></label>
+          <label>立绘缩放 Zoom <input data-spine="zoom" type="range" min="0.6" max="2.6" step="0.05" value="1.05" /><span class="sv">1.05</span></label>
+          <label>垂直位置 OffsetY <input data-spine="offsetY" type="range" min="-200" max="260" step="5" value="0" /><span class="sv">0</span></label>
+        </div>
+        <div id="rig-diagnostics" class="rig-diag">骨骼信息读取中…</div>
+      </div>
+    </div>
+  </details>
+
+  <script src="/vendor/live2dcubismcore.min.js"></script>
+  <script src="/vendor/pixi.min.js"></script>
+  <script src="/vendor/cubism4.min.js"></script>
+  <script src="/vendor/spine-webgl-3.8.js"></script>
+  <script type="module" src="/demo.js"></script>
+</body>
+</html>

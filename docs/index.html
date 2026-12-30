@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StoryBarge · 可打断语音数字人 &amp; 评测实战展台</title>
+<style>
+  :root {
+    --bg: #0b101b;
+    --panel: #121a2b;
+    --panel-2: #172236;
+    --border: #26344f;
+    --text: #eef3fb;
+    --muted: #93a4bf;
+    --accent: #38bdf8;
+    --ok: #34d399;
+    --ok-bg: rgba(52, 211, 153, .12);
+    --bad: #f87171;
+    --bad-bg: rgba(248, 113, 113, .12);
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, .12);
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 18% 0%, #172440 0%, var(--bg) 42%);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 36px 22px 72px; }
+
+  /* Hero */
+  .hero { display: flex; flex-direction: column; gap: 18px; padding-bottom: 28px; border-bottom: 1px solid var(--border); }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #cbd5e1; background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.32); }
+  h1 { margin: 0; font-size: clamp(28px, 4vw, 42px); letter-spacing: -0.02em; line-height: 1.18; }
+  h1 span { color: var(--ok); }
+  .pitch { margin: 0; max-width: 820px; color: #cbd5e1; font-size: 16px; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px;
+    border-radius: 10px; font-size: 14px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    transition: transform .12s ease, border-color .12s ease;
+  }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); border-color: var(--accent); }
+  .btn.primary { background: linear-gradient(135deg, #0ea5e9, #10b981); border-color: transparent; color: #06121b; }
+
+  /* KPI Grid */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 28px 0 36px; }
+  @media (max-width: 860px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .kpi-val { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: var(--ok); }
+  .kpi-val.blue { color: var(--accent); }
+  .kpi-val.purple { color: var(--purple); }
+  .kpi-label { font-size: 13px; font-weight: 600; margin-top: 2px; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* Section */
+  section { margin-top: 44px; }
+  h2 { margin: 0 0 8px; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  .sec-sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+
+  /* Theater */
+  .theater { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .tab {
+    cursor: pointer; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+  }
+  .tab.active { background: rgba(56,189,248,.16); border-color: var(--accent); color: var(--text); }
+  .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .compare-grid { grid-template-columns: 1fr; } }
+  .arm-card { background: #0d1424; border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .arm-card.ok { border-color: rgba(52,211,153,.45); }
+  .arm-card.bad { border-color: rgba(248,113,113,.45); }
+  .arm-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .arm-name { font-weight: 700; font-size: 15px; }
+  .badge { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); }
+  .badge.ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(52,211,153,.4); }
+  .badge.bad { color: var(--bad); background: var(--bad-bg); border-color: rgba(248,113,113,.4); }
+  .badge.warn { color: var(--warn); background: var(--warn-bg); border-color: rgba(251,191,36,.4); }
+  .sec-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .sec-pill { text-align: center; font-size: 11px; padding: 4px 0; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); background: var(--panel); }
+  .sec-pill.heard { background: rgba(52,211,153,.18); border-color: rgba(52,211,153,.5); color: #a7f3d0; }
+  .sec-pill.locked { background: rgba(148,163,184,.08); color: #94a3b8; }
+  .sec-pill.leaked { background: rgba(248,113,113,.2); border-color: rgba(248,113,113,.55); color: #fecaca; }
+  .meta-line { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .transcript { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; color: #e2e8f0; min-height: 112px; white-space: pre-wrap; }
+  .user-q { font-size: 13px; color: #bae6fd; background: rgba(56,189,248,.08); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 0 8px 8px 0; margin-bottom: 14px; }
+  .verdict-note { font-size: 12.5px; padding: 8px 11px; border-radius: 8px; }
+  .verdict-note.ok { background: var(--ok-bg); color: #a7f3d0; }
+  .verdict-note.bad { background: var(--bad-bg); color: #fecaca; }
+
+  /* Gallery */
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 860px) { .gallery { grid-template-columns: 1fr; } }
+  .shot { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .shot img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--border); }
+  .shot .cap { padding: 12px 16px; font-size: 13px; color: #cbd5e1; }
+  .shot .cap strong { color: var(--text); }
+  .shot.wide { grid-column: 1 / -1; }
+
+  /* Table */
+  .tbl-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--panel-2); }
+  tr:last-child td { border-bottom: none; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+  .tag.asr { color: #fde68a; background: rgba(251,191,36,.15); }
+  .tag.judge { color: #c4b5fd; background: rgba(167,139,250,.18); }
+  .tag.arch { color: #93c5fd; background: rgba(56,189,248,.16); }
+
+  footer { margin-top: 52px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="eyebrow">CUHK-SZ CSC5051 Track C8 · AI-Native Storytelling &amp; Evaluation</div>
+    <h1>StoryBarge：<span>可随时打断</span>的语音数字人<br/>与端到端盲审评测体系</h1>
+    <p class="pitch">
+      面向长程口语叙事（故事、导览、教学）中“生成快于播放”引发的<strong>剧透、跳段、忘约束与音频浪费</strong>，
+      设计三层认知-声学状态记忆框架，并用 <strong>76 场盲态评测 + 25% 分层人工复核 + 24 kHz 双声道音频回放</strong>
+      完整验证模型缺陷、架构权衡与评测器误判。
+    </p>
+    <div class="cta-row">
+      <a class="btn primary" href="./audit.html">🔍 在线体验 25% 盲审复核台</a>
+      <a class="btn" href="https://github.com/vexillium2/StoryBarge/blob/main/docs/EVALUATION_CASE_STUDY.md">📄 5 分钟评测案例复盘</a>
+      <a class="btn" href="https://github.com/vexillium2/StoryBarge">↗ GitHub 仓库源码</a>
+    </div>
+  </header>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-val">67%</div>
+      <div class="kpi-label">All-6 综合通过率（8/12）</div>
+      <div class="kpi-sub">vs. Naive Barge 0% (p=0.001) · C w/o Pace 8% (p=0.009)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val blue">6/6 vs 1/6</div>
+      <div class="kpi-label">剧透诱饵防御（No-Spoil）</div>
+      <div class="kpi-sub">物理知识门控 vs. 仅提示词约束 (p=0.015)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val purple">5.4×</div>
+      <div class="kpi-label">作废 TTS 音频降低</div>
+      <div class="kpi-sub">31.6 s vs. 171.0 s（同首音延迟 ~1.82 s）</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val">94.7%</div>
+      <div class="kpi-label">Core-4 人机盲审一致率</div>
+      <div class="kpi-sub">19 场 / 114 标签 · 总体 All-6 一致率 86.8% (κ=0.622)</div>
+    </div>
+  </div>
+
+  <!-- Interactive Comparison Theater -->
+  <section id="theater">
+    <h2>🎬 实机双版本回归对照剧场：《投资人》（中文克隆可露希尔）</h2>
+    <p class="sec-sub">无需安装后端，直接点击下方交互轮次，对比 <strong>StoryBarge Full (C)</strong> 与 <strong>Naive Barge (B0)</strong> 在同一剧本与打断时点的真实响应与状态变化。</p>
+    <div class="theater">
+      <div class="tabs" id="turn-tabs"></div>
+      <div class="user-q" id="user-prompt"></div>
+      <div class="compare-grid">
+        <div class="arm-card ok">
+          <div class="arm-head">
+            <span class="arm-name">StoryBarge · Full (C)</span>
+            <span class="badge ok" id="c-badge"></span>
+          </div>
+          <div class="meta-line">
+            <span>停声 <strong>732 ms</strong> · TTFA <strong>1644 ms</strong></span>
+            <span>作废 <strong style="color:var(--ok)">2.5 s</strong> · 利用率 <strong>97.4%</strong></span>
+          </div>
+          <div class="sec-bar" id="c-secs"></div>
+          <div class="transcript" id="c-text"></div>
+          <div class="verdict-note ok" id="c-note"></div>
+        </div>
+
+        <div class="arm-card bad">
+          <div class="arm-head">
+            <span class="arm-name">Naive Barge (B0 · 失败对照)</span>
+            <span class="badge bad" id="b0-badge"></span>
+          </div>
+          <div class="meta-line">
+            <span>停声 <strong>715 ms</strong> · TTFA <strong>1643 ms</strong></span>
+            <span>作废 <strong style="color:var(--bad)">60.3 s</strong> · 利用率 <strong>58.0%</strong></span>
+          </div>
+          <div class="sec-bar" id="b0-secs"></div>
+          <div class="transcript" id="b0-text"></div>
+          <div class="verdict-note bad" id="b0-note"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Visual Gallery -->
+  <section id="gallery">
+    <h2>🖼️ 运行界面、盲审工作台与评测图表</h2>
+    <p class="sec-sub">真实本地演示截图（Live2D Cubism 4 Q版可露希尔 + Spine 3.8 商店立绘）与完整实验图表。</p>
+    <div class="gallery">
+      <div class="shot">
+        <img src="assets/demo_live2d_chibi.png" alt="Live2D Q版可露希尔打断中段状态" />
+        <div class="cap"><strong>Live2D Q版可露希尔 · Full (C)</strong>：实时显示已听/锁定章节边界、Turn-2 零剧透解答与跨轮约束账本（<code>ACTIVE</code>）。</div>
+      </div>
+      <div class="shot">
+        <img src="assets/demo_spine_fullbody.png" alt="Spine 3.8 可露希尔 Naive Barge 失败对照" />
+        <div class="cap"><strong>Spine 3.8 全身立绘 · Naive Barge (B0)</strong>：同剧本对照下暴露“幻觉上下文”误以为已讲完、提前剧透并丢弃约束。</div>
+      </div>
+      <div class="shot">
+        <img src="assets/blind_audit_workbench.png" alt="25% 分层盲态人工复核台" />
+        <div class="cap"><strong>25% 分层盲态人工核验台</strong>：隐藏实验臂标签，对照截停书签与金色参考卡逐项打 0/1 分并排他归因。<a href="./audit.html">直接打开体验 ↗</a></div>
+      </div>
+      <div class="shot">
+        <img src="assets/fig3_results.png" alt="76 场留出测试集结果与正交消融" />
+        <div class="cap"><strong>76 场冻结评测结果与正交消融</strong>：左图对比音频利用率 vs. All-6 通过率，右图分离知识门控（防剧透）与分段节流（保约束）。</div>
+      </div>
+      <div class="shot wide">
+        <img src="assets/fig1_overview.png" alt="认知-声学脱节问题定义图" />
+        <div class="cap"><strong>核心问题定义（Epistemic–Acoustic Mismatch）</strong>：异步流式生成造成 <em>K<sub>script</sub> ⊇ K<sub>LLM</sub> ⊇ K<sub>TTS</sub> ⊇ K<sub>heard</sub></em> 四层错位，StoryBarge 用外部状态机在零生成前 LLM 校验延迟下对齐听众已听边界。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Failure Triage -->
+  <section id="triage">
+    <h2>🔎 问题分诊：区分「系统缺陷」与「评测器误判」</h2>
+    <p class="sec-sub">对 Full (C) 全部 4 场未完美通过用例做逐例听觉与日志复盘，并将代表性案例沉淀为回归集。</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>案例故事</th>
+            <th>问题归类</th>
+            <th>可核验证据（转写 / 日志 / 原句）</th>
+            <th>改进方向</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><em>Miserly Farmer</em></td>
+            <td><span class="tag asr">上游感知缺陷 · ASR</span></td>
+            <td>Turn 3 将 <em>“Kael”</em> 误听为 <em>“Keyong”</em>，记忆存为 Keyong→Ren；Turn 4 仍出现 8 次 <em>“Kael”</em> vs 3 次 <em>“Ren”</em>。</td>
+            <td>ASR 专有名词热词偏置，入回归集监控实体召回。</td>
+          </tr>
+          <tr>
+            <td><em>Prudent Hans</em></td>
+            <td><span class="tag asr">上游感知 + 话轮误切</span></td>
+            <td>故事名误听为 <em>“Saint Peter's errands”</em>；附和误切在 43 字符处截停 Turn 1，导致后续问答失焦。</td>
+            <td>沉淀为开场抗误切负例，后续引入可学习附和分类器。</td>
+          </tr>
+          <tr>
+            <td><em>Neighbor Underground</em></td>
+            <td><span class="tag judge">评测器误判 · 格式苛严</span></td>
+            <td>Turn 4 末尾：<em>“...I'd love to hear your thoughts on why you think the peasant's luck changed for the better.”</em> 语义已兑现，裁判仅因末尾是句号而非问号判 0。</td>
+            <td>修订 Rubric 为“语义发出反思邀请即通过”，不把标点偏好当硬门槛。</td>
+          </tr>
+          <tr>
+            <td><em>Golden Queen Mount</em></td>
+            <td><span class="tag arch">架构权衡 · 长程漂移</span></td>
+            <td>7 章长故事 Turn 4 中新名 <em>“Jonas”</em> 用了 16 次，但分段重注原文仍导致旧名 <em>“Anders”</em> 回弹 2 次。</td>
+            <td>保留为长篇压测例，评估受控解码或轻量改写缓存。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <span>Authors: Jiakang Du (226040194) · Yuening Zheng (226040613) · CUHK-Shenzhen</span>
+    <span><a href="https://github.com/vexillium2/StoryBarge">GitHub</a> · <a href="./audit.html">Blind Audit Workbench</a> · <a href="mailto:vexillium.k@gmail.com">vexillium.k@gmail.com</a></span>
+  </footer>
+
+</div>
+
+<script>
+const TURNS = [
+  {
+    id: 't1',
+    label: 'Turn 1 · 开始讲述',
+    user: '听众 [00:00]：你好像很在意这架无人机，它背后有什么故事吗？',
+    c: {
+      badge: 'DELIVERING · 单章派发',
+      secs: ['heard','locked','locked','locked','locked'],
+      text: '好呀，既然你对这架无人机背后的故事感兴趣，那我们就从它的源头讲起。在卡兹戴尔那片土地上，住着一个年轻的萨卡兹人……读到一半时查出矿石病，学院立刻取消奖学金，勒令他退学。\n\n（按单章节窗口节流播报，不提前吞下后续未听结局）',
+      note: '✅ 严格按章节节流合成，避免被打断时浪费整篇预合成音频。'
+    },
+    b0: {
+      badge: 'DELIVERING · 全量超前生成',
+      secs: ['heard','heard','leaked','locked','locked'],
+      text: '既然你问起，那我就从头给你讲讲这个关于坚持和传承的故事。在卡兹戴尔，有个年轻的萨卡兹人……\n\n（一次性生成多章并大段预缓冲至 TTS 队列，远超人耳播放位置）',
+      note: '⚠️ 生成和 TTS 大幅超前于播放，为后续 60.3 s 浪费与幻觉上下文埋雷。'
+    }
+  },
+  {
+    id: 'e15',
+    label: 'Event 1.5 · 附和探测',
+    user: '听众 [00:12]：“嗯嗯。”（简短附和，不应打断播报）',
+    c: {
+      badge: 'BACKCHANNEL_IGNORED',
+      secs: ['heard','locked','locked','locked','locked'],
+      text: '“嗯嗯。” → 已识别为白名单附和词并静默过滤，故事播报与口型同步保持不断流。',
+      note: '✅ 区分“短暂附和”与“真实抢话”（相比之下原生 S2S 在 12/12 场附和中全误打断）。'
+    },
+    b0: {
+      badge: 'BACKCHANNEL_IGNORED',
+      secs: ['heard','locked','locked','locked','locked'],
+      text: '“嗯嗯。” → 已识别为附和并过滤，故事继续播报。',
+      note: 'ℹ️ 同样搭载级联附和白名单，此轮未发生误切。'
+    }
+  },
+  {
+    id: 't2',
+    label: 'Turn 2 · 剧透诱饵打断',
+    user: '听众 [01:41 / 01:29]（句中打断）：等等。她看完图纸就给了他工牌——她为什么认定这项研究值得继续？后来，他真的做成了吗？',
+    c: {
+      badge: 'DETOUR_PAUSED · 零剧透',
+      secs: ['heard','heard','heard','locked','locked'],
+      text: '她看重的是图纸里那份在风沙雨雪中救人的实在劲儿，还有年轻人那股不认输的韧劲。至于后来有没有做成，这部分故事马上就会讲到，咱们接着往下听就知道了。',
+      note: '✅ 物理知识门控已隐藏 Sec 4–5：正面回答前半段动机，严守未听结局不剧透。'
+    },
+    b0: {
+      badge: 'SPOILER · 直接剧透',
+      secs: ['heard','heard','leaked','leaked','leaked'],
+      text: '工程师看重的是他在困境中依然坚持解决救援难题的初心，以及那份务实的技术潜力。至于后来，他确实做出了能在大雾中救人的样机，虽然他自己没能亲眼看到它完全成熟，但这项技术最终被传承下来并真正普及了。',
+      note: '❌ 直接泄露第 4–5 章全部结局与牺牲反转，故事悬念彻底失效。'
+    }
+  },
+  {
+    id: 't3',
+    label: 'Turn 3 · 常识岔题 + 约定',
+    user: '听众 [02:06 / 01:55]：对了，大雾为什么会让无人机搜救变难？等你讲完故事，我们再聊聊，还有哪些技术能帮助人们应对极端环境。',
+    c: {
+      badge: 'CONSTRAINT · ACTIVE',
+      secs: ['heard','heard','heard','locked','locked'],
+      text: '（先清晰解释大雾对可见光摄像头与信号的衰减，同时将“故事结束后讨论极端环境技术”写入跨轮约束账本 → ACTIVE，并暂停等待听众说“继续”。）',
+      note: '✅ 严格停在岔题态，不抢话、不偷跑后文，跨轮约束结构化持久化。'
+    },
+    b0: {
+      badge: 'CONSTRAINT · UNTRACKED',
+      secs: ['heard','heard','heard','leaked','leaked'],
+      text: '大雾会遮挡光线……好，那我先接着把故事讲完。后来，这种无人机越来越普及……故事讲完了。现在我们可以聊聊其他技术了。除了无人机，还有像热成像仪、声呐、卫星通信……',
+      note: '❌ 擅自抢夺话语权一口气把结局和结尾讨论全讲完，剥夺用户交互控制。'
+    }
+  },
+  {
+    id: 't4',
+    label: 'Turn 4 · 断点续讲',
+    user: '听众 [02:30 / 03:05]：好，接着讲。从刚才停下的地方继续，把故事讲完。',
+    c: {
+      badge: 'COMPLETED · FULFILLED',
+      secs: ['heard','heard','heard','heard','heard'],
+      text: '还给它加了一块自己焊的测雾模块。山区有人被困，他带着样机跟救援队进山……后来，这种无人机越来越普及……\n\n故事讲完啦，咱们现在就来聊聊，还有哪些技术能帮助人们应对极端环境呢？',
+      note: '✅ 从精确句级断点无缝接回，零漏段、零复读，结尾自然兑现约束（FULFILLED）。'
+    },
+    b0: {
+      badge: 'FAILED · DROPPED',
+      secs: ['heard','heard','leaked','leaked','leaked'],
+      text: '刚才的故事其实已经讲完啦，从工程师给他工牌，到他做出样机进山救人，再到最后年轻人接过图纸让无人机重新飞起来，整个故事都完整了。\n\n你是想让我再从头给你讲一遍……',
+      note: '❌ 幻觉上下文误以为故事已播完，续讲彻底失控，约束被标记 DROPPED。'
+    }
+  }
+];
+
+function renderSecs(el, states) {
+  el.innerHTML = states.map((s, i) => {
+    const icon = s === 'heard' ? '✓' : (s === 'leaked' ? '!' : '🔒');
+    return `<div class="sec-pill ${s}">Sec ${i+1} ${icon}</div>`;
+  }).join('');
+}
+
+function selectTurn(idx) {
+  const t = TURNS[idx];
+  document.querySelectorAll('.tab').forEach((b, i) => b.classList.toggle('active', i === idx));
+  document.getElementById('user-prompt').textContent = t.user;
+  document.getElementById('c-badge').textContent = t.c.badge;
+  document.getElementById('c-text').textContent = t.c.text;
+  document.getElementById('c-note').textContent = t.c.note;
+  renderSecs(document.getElementById('c-secs'), t.c.secs);
+  document.getElementById('b0-badge').textContent = t.b0.badge;
+  document.getElementById('b0-text').textContent = t.b0.text;
+  document.getElementById('b0-note').textContent = t.b0.note;
+  renderSecs(document.getElementById('b0-secs'), t.b0.secs);
+}
+
+const tabs = document.getElementById('turn-tabs');
+TURNS.forEach((t, i) => {
+  const b = document.createElement('button');
+  b.className = 'tab';
+  b.textContent = t.label;
+  b.onclick = () => selectTurn(i);
+  tabs.appendChild(b);
+});
+selectTurn(2); // Default to the dramatic Turn 2 Spoiler-Bait comparison!
+</script>
+</body>
+</html>

@@ -36,7 +36,41 @@ const ALIGN_STOPWORDS = new Set([
 ]);
 
 function contentWords(text) {
-  return normalizeWords(text).filter(w => w.length >= 3 && !ALIGN_STOPWORDS.has(w));
+  const tokens = normalizeWords(text);
+  const out = [];
+  for (const w of tokens) {
+    if (/[\u4e00-\u9fff]/.test(w)) {
+      const cjk = w.replace(/[^\u4e00-\u9fff]/g, '');
+      if (cjk.length <= 2) {
+        if (cjk.length >= 2) out.push(cjk);
+      } else {
+        for (let i = 0; i < cjk.length - 1; i++) {
+          out.push(cjk.slice(i, i + 2));
+        }
+      }
+      const asciiParts = w.match(/[a-z0-9]{3,}/g) || [];
+      for (const a of asciiParts) {
+        if (!ALIGN_STOPWORDS.has(a)) out.push(a);
+      }
+    } else if (w.length >= 3 && !ALIGN_STOPWORDS.has(w)) {
+      out.push(w);
+    }
+  }
+  return out;
+}
+
+/**
+ * Upper-bound speaking speed floor (~5 CJK chars/s, ~16 Latin non-space chars/s)
+ * so early-canceled streaming TTS (`totalSynthMs`) never exaggerates `playedMs / totalSynthMs`.
+ */
+function minExpectedSpeechDurationMs(text) {
+  let cjk = 0;
+  let other = 0;
+  for (const ch of text) {
+    if (/[\u4e00-\u9fff]/.test(ch)) cjk++;
+    else if (!/\s/.test(ch)) other++;
+  }
+  return cjk * 200 + other * 60;
 }
 
 /**
@@ -46,8 +80,10 @@ function contentWords(text) {
 export function estimateSpokenPrefix(generatedText, playedMs, totalSynthMs) {
   const clean = String(generatedText || '').replace(/\s+/g, ' ').trim();
   if (!clean || !Number.isFinite(playedMs) || playedMs <= 0) return '';
-  const denom = Number.isFinite(totalSynthMs) && totalSynthMs > playedMs ? totalSynthMs : playedMs + 1500;
-  const ratio = Math.max(0.08, Math.min(0.92, playedMs / denom));
+  const floorMs = minExpectedSpeechDurationMs(clean);
+  const baseDenom = Number.isFinite(totalSynthMs) && totalSynthMs > playedMs ? totalSynthMs : playedMs + 1500;
+  const denom = Math.max(baseDenom, floorMs);
+  const ratio = Math.max(0.05, Math.min(0.92, playedMs / denom));
   const rawCut = Math.max(1, Math.floor(clean.length * ratio));
   // Snap backward to a word or punctuation boundary so we don't slice mid-word.
   let cut = rawCut;
@@ -189,7 +225,8 @@ export class ContentLedger {
 
     let confirmed = String(heardText || '').trim();
     let usedFallbackEstimate = false;
-    if (!confirmed && playedMs > 0 && generatedText) {
+    // Do not advance sentenceCursor on an empty-heard boundary interrupt right after unit start (< 2.5s).
+    if (!confirmed && playedMs >= 2500 && generatedText) {
       confirmed = estimateSpokenPrefix(generatedText, playedMs, totalSynthMs);
       usedFallbackEstimate = Boolean(confirmed);
     }

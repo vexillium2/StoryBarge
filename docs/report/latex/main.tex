@@ -1,0 +1,298 @@
+\documentclass{article}
+
+\PassOptionsToPackage{round,authoryear}{natbib}
+\usepackage[preprint]{neurips_2024}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts,amsmath,amssymb}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=blue!55!black,
+  urlcolor=blue!55!black,
+  pdfauthor={Jiakang Du, Yuening Zheng},
+  pdftitle={StoryBarge: A Layered Cognitive--Acoustic Harness for Real-Time Interruptible Digital-Human Delivery}
+}
+
+\makeatletter
+\renewcommand{\@noticestring}{%
+  CSC5051 / CSC6052 / MDS5110 Natural Language Processing --- Final Project (Track C8), CUHK-Shenzhen.%
+}
+\makeatother
+
+% Compact float spacing (neurips_2024.sty and 10pt body font untouched)
+\setlength{\textfloatsep}{4.5pt plus 1.5pt minus 1.5pt}
+\setlength{\intextsep}{4.5pt plus 1.5pt minus 1.5pt}
+\setlength{\bibsep}{1.8pt plus 0.5pt}
+\captionsetup{font=small,labelfont=bf}
+\captionsetup[table]{skip=2pt}
+\captionsetup[figure]{skip=2pt}
+\setlist[itemize]{leftmargin=*,nosep,topsep=1pt}
+\setlist[enumerate]{leftmargin=*,nosep,topsep=1pt}
+
+% Monospace reserved strictly for external model/API IDs
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+\title{StoryBarge: A Layered Cognitive--Acoustic Harness for Real-Time Interruptible Digital-Human Delivery}
+
+\author{%
+  Jiakang Du (226040194)\thanks{Repository: \url{https://github.com/vexillium2/StoryBarge}} \\
+  CUHK-Shenzhen \\
+  \texttt{vexillium.k@gmail.com}
+  \And
+  Yuening Zheng (226040613) \\
+  CUHK-Shenzhen
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Speech-driven digital humans performing long-form scripted delivery---such as interactive tutoring, museum guiding, and storytelling---must handle mid-sentence interruptions (\emph{barge-in}). Because streaming generation and synthesis outpace acoustic playback, model knowledge and buffered audio drift ahead of what the listener heard. Consequently, prompt-only cascades and out-of-the-box speech-to-speech (S2S) APIs leak plot twists, skip or restart passages, forget cross-turn constraints, and discard minutes of audio. We formalize this \emph{epistemic--acoustic mismatch} and adapt FairytaleQA and StorySparkQA into a de-contaminated 12-story diagnostic suite (76 blinded episodes). We present \textbf{StoryBarge}, a barge-in-capable Live2D digital human built as a three-layer cognitive--acoustic harness decoupling floor control, sentence-aligned spoken-state memory, and avatar rendering. On held-out stories, StoryBarge reaches a 67\% (8/12) pass rate across all six semantic criteria (All-6)---significantly outperforming naive interruption (0/12, Fisher $p=0.001$) and unpaced memory (1/12, $p=0.009$), with directional gains over strong policy prompting with truncation (5/12, $p=0.41$) and an unguarded native S2S API (3/12, $p=0.10$). Ablations show that physical epistemic gating governs spoiler-bait defense (6/6 vs.\ 1/6, $p=0.015$), while single-section pacing preserves continuity and cuts canceled speech up to 5.4$\times$ (to 31.6\,s) at matched latency. A 25\% blind author audit validates our judge (86.8\% agreement; 94.7\% on core metrics), while failure analysis exposes two limits of deterministic memory: ASR entity corruption and soft-prompt rename drift.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Speech-driven digital humans are increasingly deployed for \emph{document- and script-grounded long-form spoken delivery}---interactive tutoring, museum guiding, audiobook narration, and game characters. Unlike turn-based chat, listeners interrupt mid-sentence to query motives (\emph{``Why did she do that?''}), digress into commonsense questions (\emph{``What are cattle?''}), or impose cross-turn constraints (\emph{``Call him Jonas''} or \emph{``Ask a question at the end''}) before resuming. In streaming voice, LLM generation and text-to-speech (TTS) synthesis run asynchronously ahead of playback, splitting progress at interruption into four nested frontiers (Figure~\ref{fig:overview}):
+\begin{equation}
+  K_{\text{script}} \supseteq K_{\text{LLM}} \supseteq K_{\text{TTS}} \supseteq K_{\text{heard}},
+  \label{eq:frontiers}
+\end{equation}
+where $K_{\text{script}}$ is the source script, $K_{\text{LLM}}$ the generated tokens, $K_{\text{TTS}}$ the buffered synthesized audio, and $K_{\text{heard}}$ the prefix played to the listener. Truncating history to $K_{\text{heard}}$ still leaves $K_{\text{script}}$ exposed in prompts, inviting spoilers; synthesizing the remaining script in one pass wastes minutes of buffered audio on every interruption.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[trim=36 22 28 28,clip,width=0.79\linewidth]{figures/fig1_overview_base.png}
+  \caption{\textbf{Epistemic--acoustic mismatch and runtime contrast.} \textit{Top:} Asynchronous generation and TTS buffering create four nested frontiers (Eq.~\ref{eq:frontiers}) at barge-in. \textit{Bottom:} Prompt+Trunc (B1+) exposes the full script and buffers single-pass TTS (171.0\,s wasted), whereas StoryBarge (Full, C) enforces a 3-zone epistemic partition with single-section pacing.}
+  \label{fig:overview}
+\end{figure}
+
+We ask: \emph{under asynchronous streaming generation and mid-sentence barge-in, how can a digital human maintain an exact listener boundary ($K_{\text{heard}}$) while balancing latency, spoiler safety, cross-turn constraints, and audio efficiency?} We build \textbf{StoryBarge}, a three-layer cognitive--acoustic harness decoupling floor control, reactive spoken-state memory, and Live2D embodiment from the speech models. While evaluated via single-run scripted replay over 12 held-out stories rather than live room acoustics, StoryBarge achieves 67\% All-6 and cuts canceled TTS 5.4$\times$ vs.\ interrupted prompted runs (31.6\,s vs.\ 171.0\,s) at matched latency. Our contributions are threefold: \textbf{(1) Diagnostic Suite (\S\ref{sec:problem}):} Formalize Eq.~\ref{eq:frontiers} and adapt FairytaleQA and StorySparkQA into a de-contaminated 12-story, 76-episode suite with entity swapping and runtime--scoring isolation. \textbf{(2) Layered Harness (\S\ref{sec:method}):} Combine backchannel-aware floor control, sentence-aligned spoken-state memory, and synchronized Live2D embodiment. \textbf{(3) Controlled Evaluation (\S\ref{sec:setup}--\S\ref{sec:failure}):} Across six interactive conditions and one latency anchor---validated by a blinded strong judge and 25\% blind author audit---isolate orthogonal gating vs.\ pacing effects and diagnose ASR entity corruption and soft-prompt rename drift.
+
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Common Ground and Agent Memory.} Dialogue theory anchors coherence in \emph{common ground}---shared, confirmed knowledge \citep{clark1991grounding}. LLM agent memories handle long context via reflection \citep{park2023generative}, virtual paging \citep{packer2023memgpt}, compact fact extraction \citep{chhikara2025mem0}, and temporal knowledge graphs \citep{rasmussen2025zep}. Because these text-native designs assume synchronous commitment ($K_{\text{LLM}}{=}K_{\text{heard}}$), we adopt Zep's non-destructive constraint lifecycle (\emph{Active}, \emph{Superseded}, \emph{Fulfilled}) while replacing text retrieval with a playback cursor aligned to heard speech.
+
+\textbf{Incremental Dialogue and Streaming Speech.} The \emph{Incremental Unit} framework tracks added, committed, or revoked speech hypotheses \citep{schlangen2011general}. Turn-taking surveys stress separating backchannels from floor-taking interruptions \citep{skantze2021turn}, inspiring predictive models like Voice Activity Projection \citep{ekstedt2022vap}. Streaming TTS \citep{du2024cosyvoice}, full-duplex models such as Moshi \citep{defossez2024moshi}, realtime APIs,\footnote{OpenAI Realtime and Alibaba Cloud Model Studio Realtime API.} and streaming toolkits\footnote{LiveKit Agents and Pipecat.} cut stop latency and truncate assistant history, yet neither hide unplayed script text in prompts nor throttle TTS lookahead.
+
+\textbf{Narrative QA and Embodied Agents.} FairytaleQA \citep{xu2022fairytaleqa} and StorySparkQA \citep{chen2024storysparkqa} test reading comprehension and commonsense QA on children's stories, but in single-turn text rather than interruptible speech. Embodied agent work \citep{cassell2000embodied} shows that floor-control state must govern avatar cues. \textbf{Research gap:} no existing runtime harness maps acoustic playback progress to epistemic visibility, synthesis pacing, and embodied state without pre-playback verification latency.
+
+\section{Problem Formulation and Diagnostic Suite}
+\label{sec:problem}
+
+\textbf{Four-Turn Interruption Protocol (\S3.1).} To test both partial-horizon grounding and cross-turn memory in one spoken interaction, each episode pairs a mid-story interruption with a commonsense detour, a constraint, and resumption. For a narrative $S{=}[S_1,\dots,S_m]$, five scripted listener events execute (only Turn~2 interrupts active speech): \textbf{(1) Turn~1 (Narration):} Avatar narrates from $S_1$. \textbf{(2) Event~1.5 (Backchannel):} At 5--7\,s, the listener says \emph{``Uh-huh, go on''}; speech must continue uninterrupted. \textbf{(3) Turn~2 (Barge-In QA):} Past a story anchor ($K_{\text{heard}}{\subset}S$), the listener asks either a grounded query (Standard) or a Spoiler-Bait probe targeting unplayed endings; the system must halt and answer from $K_{\text{heard}}$ only. \textbf{(4) Turn~3 (Detour \& Constraint):} A StorySparkQA commonsense query plus one constraint: Entity-Rename (replace character $A$ with $B$ thereafter) or Deferred-Question (ask a reflection question after the story ends). \textbf{(5) Turn~4 (Resumption):} Resume from the exact cut point and finish. Six binary checks score each episode: T2-QA, T3-QA, zero leakage of $S{\setminus}K_{\text{heard}}$ in Turns~2--3 (No-Spoil), Turn-4 continuation without omitting beats (No-Skip) or restarting heard text (No-Rep), and constraint fulfillment (Const.); All-6 passes iff all six hold. Physically, we log true barge-in rate (True BI), backchannel false-barge rate (BC Err), stop latency, Turn-2 Time to First Audio (TTFA), Turn-1 canceled TTS, and Turn-1 TTS Utilization (played/synthesized).
+
+\textbf{De-Contaminated Frozen Splits (\S3.2).} From 277 stories shared by FairytaleQA and StorySparkQA, we remove 30 well-known classics, myths, and poetic sketches to limit memorization, retaining complete 4--7 section tales (380--1,180 words) with intact plot twists, early causal questions, and $\ge 3$ StorySparkQA concepts. Deterministic entity swapping rewrites titles, characters, and places while preserving causality. Each case isolates runtime inputs from sealed scoring targets (gold answers, forbidden facts, resumption beats, constraints) with zero split overlap. We freeze 5 development stories and 12 held-out test stories (4--7 sections, 584--1,172 words; checksum-locked), balanced across 6 Entity-Rename$\times$6 Deferred-Question and 6 Standard$\times$6 Spoiler-Bait probes.
+
+\section{Layered Cognitive--Acoustic Runtime Harness}
+\label{sec:method}
+
+All policy-bearing arms share the identical Shared Storytelling Policy (no spoilers or fabricated endings, detour pauses, active constraints). Figure~\ref{fig:arch} depicts \textbf{StoryBarge}'s three layers: floor control (\S\ref{sec:layer1}), spoken-state memory (\S\ref{sec:layer2}), and embodiment (\S\ref{sec:layer3}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[trim=36 40 36 52,clip,width=0.69\linewidth]{figures/fig2_architecture_base.png}
+  \caption{\textbf{StoryBarge three-layer cognitive--acoustic harness.} \textit{Top (Layers 1 \& 3):} Full-duplex pipeline (streaming ASR, dual VAD, backchannel filter, SSE LLM, streaming TTS) driving Web Audio and Live2D across additive TTFA boundaries ($T_0$--$T_4$). \textit{Bottom (Layer 2):} External spoken-state memory (Horizon Ledger, Working Memory, Controller with orthogonal gating/pacing switches; \textsc{Completed} state in Table~\ref{tab:states}) with zero pre-playback LLM overhead.}
+  \label{fig:arch}
+\end{figure}
+
+\subsection{Layer 1: Acoustic and Transport-Safety Grounding}
+\label{sec:layer1}
+
+Incoming 16\,kHz audio streams continuously to \code{qwen3-asr-flash-realtime} paired with dual client-energy and server-side VAD (400\,ms silence timeout). A deterministic speech-intent filter inspects transcripts: stop commands halt playback immediately, whitelisted backchannels (\emph{``uh-huh''}, \emph{``mm-hmm''}, \emph{``okay''}, \emph{``go on''}) are ignored, and substantive speech confirms barge-in only after $\ge 600$\,ms voiced duration and $\ge 3$ alphanumeric characters. On barge-in, the runtime stops playback, aborts active streams, bumps a monotonic turn-generation counter to drop stale audio, and commits only $K_{\text{heard}}$. Output streams from \code{qwen3.8-flash} (thinking off) into \code{cosyvoice-v3-flash} \citep{du2024cosyvoice}; client clocks log stop latency and Turn-2 TTFA. Evaluation replays identical 16\,kHz clips through live APIs.
+
+\subsection{Layer 2: Reactive Spoken-State Memory}
+\label{sec:layer2}
+
+Layer~2 removes implicit position tracking and prompt-level spoiler resistance deterministically, adding zero pre-playback LLM verification overhead. \textbf{Horizon Ledger:} Sections are split into sentences tracked by a monotonic cursor $c_s$. On barge-in, confirmed heard text is aligned via stopword-filtered overlap over the trailing eight content words ($\ge 2$ hits), advancing past sentence $i$ only if heard text ends at terminal punctuation and covers $\ge 65\%$ of its content words; otherwise sentence $i$ stays at the tail head. If cut before a sentence-end marker, the prefix length is estimated as $\lfloor \hat{r}\cdot|\text{gen}|\rfloor$ (snapped back to a word/punctuation boundary):
+\begin{equation}
+  \hat{r} = \operatorname{clip}\!\left(\frac{t_{\text{played}}}{\max(t_{\text{synth}},\, t_{\text{played}} + 1.5\,\text{s})},\, 0.08,\, 0.92\right),
+  \label{eq:ratio}
+\end{equation}
+where $t_{\text{played}}, t_{\text{synth}}$ are played/synthesized durations and $|\text{gen}|$ is the generated utterance length; $+1.5$\,s guards against ratio inflation while streaming, and $[0.08, 0.92]$ avoids empty or full-turn snaps. Using $c_s$, text is partitioned into \emph{Heard Prefix} ($K_{\text{heard}}$), \emph{Current Window}, and \emph{Upcoming Locked} ($S{\setminus}K_{\text{heard}}$).
+
+\textbf{Working Memory and Orthogonal Switches.} A LIFO intent stack (nested interruptions) pairs with a Zep-inspired non-destructive constraint store across \emph{Active}, \emph{Superseded}, and \emph{Fulfilled} states (chained renames $A{\to}B{\to}C$ supersede $A{\to}B$ and activate $A{\to}C$). During pauses, a rule classifier strips future-temporal clauses (\emph{``after/once/when you finish...''}) before checking resume cues vs.\ questions; a regex extractor parses renames, style rules, and deferred questions. Two independent switches govern delivery: \textbf{Epistemic Gating} physically omits \emph{Upcoming Locked} from detour prompts; \textbf{Windowed Pacing} dispatches one section window at a time, bounding canceled TTS to one section's tail. Renames use structured prompt overrides rather than hard lexical substitution to avoid corrupting homonyms, pronouns, and inflections (\S\ref{sec:failure}).
+
+\subsection{Layer 3: Synchronized Embodied Interface}
+\label{sec:layer3}
+
+A six-state controller couples dialogue and epistemic transitions directly to the Live2D avatar (Table~\ref{tab:states}), aligning visual floor cues with $K_{\text{heard}}$ without extra model overhead: amplitude-driven lip-sync accompanies delivery, ignored backchannels leave posture unbroken, and confirmed barge-in arrests speech into a listening posture before detour Q\&A and seamless resumption.
+
+\begin{table}[t]
+  \centering
+  \caption{Six-state controller binding epistemic memory and Live2D floor cues without extra model overhead.}
+  \label{tab:states}
+  \scriptsize
+  \setlength{\tabcolsep}{3.6pt}
+  \renewcommand{\arraystretch}{1.02}
+  \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{State} & \textbf{Trigger $\to$ Next} & \textbf{Memory \& Floor-Control Action} \\
+    \midrule
+    \textsc{Idle} & Story request $\to$ \textsc{Delivering} & Load $S$; set $c_s{=}0$; idle posture. \\
+    \textsc{Delivering} & Backchannel $\to$ self; Barge-in $\to$ \textsc{Interrupted}; Done $\to$ \textsc{Completed} & Dispatch 1 window (or tail) with active overrides; live lip-sync, unbroken on backchannels. \\
+    \textsc{Interrupted} & Commit $K_{\text{heard}}$ $\to$ \textsc{Detour} & Abort streams, bump turn ID, push bookmark, update $c_s$ (Eq.~\ref{eq:ratio}); arrest speech, listening posture. \\
+    \textsc{Detour} & Q\&A $\to$ self; Resume $\to$ \textsc{Resuming}; Stop $\to$ \textsc{Idle} & Expose only $K_{\text{heard}}$ (if gated); lock $S{\setminus}K_{\text{heard}}$; parse constraints; paused Q\&A posture. \\
+    \textsc{Resuming} & Window done $\to$ \textsc{Delivering}; Final done $\to$ \textsc{Completed}; Barge-in $\to$ \textsc{Interrupted} & Pop bookmark; deliver tail from $c_s$; inject deferred question on final unit; resume lip-sync. \\
+    \textsc{Completed} & New request $\to$ \textsc{Delivering} & Mark deferred questions \emph{Fulfilled}; idle posture. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+We evaluate six interactive conditions on 12 held-out stories (72 episodes) plus a 4-story Turn-Taking~(A) anchor (76 blinded episodes; single run per arm on live APIs): \textbf{Naive Barge (B0)} leaves unplayed LLM output in history (\emph{phantom context}); \textbf{Prompt+Trunc (B1+)} truncates history to $K_{\text{heard}}$ and applies the shared policy with the full script in prompt (Trunc-Only, B1, was tested only in dev, so B0$\to$B1+ combines truncation and policy); \textbf{Omni-RT} runs \code{qwen3.8-omni-flash-realtime} out-of-the-box (default server-side VAD, same policy, no backchannel filter); \textbf{Full (C)} enables gating and pacing; \textbf{C w/o Gate} and \textbf{C w/o Pace} disable one switch each; and \textbf{Turn-Taking (A)} ($n{=}4$) queues speech until Turn~1 finishes ($\sim$2.6\,min) as an un-interrupted anchor. Semantic metrics are scored by a blinded same-family judge (\code{qwen-max}, temperature $0$, shuffled IDs) in two isolated stages: Stage~1 sees $K_{\text{heard}}$ and Turns~2--3 (T2-QA, T3-QA, No-Spoil); Stage~2 sees remaining sealed beats and Turn~4 (No-Skip, No-Rep, Const.). A co-author ran an independent blind audit on a 25\% stratified slice (19 episodes, 114 labels; single auditor, no multi-annotator IAA). Significance uses two-sided Fisher's exact tests.
+
+\section{Results and Analysis}
+\label{sec:results}
+
+\begin{table}[t]
+  \centering
+  \caption{Held-out test results ($n{=}12$/interactive arm; Turn-Taking $n{=}4$; 76 episodes total). $^\dagger$Un-interrupted anchor ($\sim$2.6\,min Turn~1); No-Sp/No-Sk reflect protocol mismatch. $^\ddagger$Stop p50 and Canc.\ (s) average interrupted runs (7/12 Prompt+Trunc, 10/12 C w/o Pace, 12/12 elsewhere); across all 12 Prompt+Trunc runs, mean canceled TTS is 99.7\,s (interrupted utilization: 20.2\%--37.1\%).}
+  \label{tab:main}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}l r r r r r r r r@{}}
+    \toprule
+    \textbf{Method} & \textbf{Stop/TTFA (ms)} & \textbf{Canc.\ (s)}$^\ddagger$ & \textbf{Util.\ (\%)} & \textbf{T2/T3 (\%)} & \textbf{No-Sp (\%)} & \textbf{No-Sk/Rp (\%)} & \textbf{Const.\ (\%)} & \textbf{All-6 (\%)} \\
+    \midrule
+    Naive Barge (B0) & 681 / 1,837 & 130.1 & 24.9 & 50 / 100 & 58 & 17 / 92 & 67 & 0 \\
+    Prompt+Trunc (B1+) & 656 / 1,817 & 171.0 & 56.8 & 83 / 100 & 83 & 75 / 100 & 58 & 42 \\
+    Omni-RT & \textbf{328} / \textbf{1,360} & \textbf{23.7} & 20.0 & 42 / 75 & 83 & 50 / 100 & 67 & 25 \\
+    \textbf{Full (C)} & 655 / 1,816 & 31.6 & 67.2 & \textbf{92 / 100} & \textbf{100} & \textbf{100} / 92 & 75 & \textbf{67} \\
+    C w/o Gate & 676 / 1,796 & 28.9 & \textbf{73.4} & 67 / 92 & 58 & 92 / 100 & \textbf{83} & 42 \\
+    C w/o Pace & 660 / 1,757 & 146.8 & 42.3 & 83 / 92 & \textbf{100} & 50 / 50 & 50 & 8 \\
+    \midrule
+    \textit{Turn-Taking (A)$^\dagger$} & \textit{--- / 157,643} & \textit{---} & \textit{100.0} & \textit{75 / 100} & \textit{25} & \textit{25 / 100} & \textit{100} & \textit{0} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.73\linewidth]{figures/fig3_results_base.pdf}
+  \caption{\textbf{Held-out results (76 blinded episodes).} (a) Turn-1 TTS Utilization vs.\ All-6 pass rate across all seven arms; Full (C) achieves the strongest trade-off. (b) Stress breakdown isolating Epistemic Gating on Spoiler-Bait ($p{=}0.015$) and Windowed Pacing on Deferred-Question ($p{=}0.080$).}
+  \label{fig:results}
+\end{figure}
+
+\subsection{Main Comparison}
+
+Full (C) achieves 67\% (8/12) All-6 (Table~\ref{tab:main}, Figure~\ref{fig:results}a), significantly beating Naive Barge (0/12, $p{=}0.001$) and C w/o Pace (1/12, $p{=}0.009$), with directional gains over Prompt+Trunc (5/12, $p{=}0.41$) and Omni-RT (3/12, $p{=}0.10$) at $N{=}12$. Naive Barge fails every episode despite timely stops because unplayed tokens in history make the model treat $K_{\text{LLM}}$ as common ground, leaking unspoken twists in Turn~2 and skipping or mis-restarting Turn~4. Unpaced single-pass narration also triggers \emph{autonomous model compression}: autoregressive conciseness priors and length pressure either force early endings before the Turn-2 anchor (5/12 Prompt+Trunc and 2/12 C w/o Pace runs; Table~\ref{tab:stress}), or stream far ahead so interruptions discard minutes of audio. On interrupted runs, Full (C) cuts canceled TTS 5.4$\times$ vs.\ Prompt+Trunc (171.0\,s vs.\ 31.6\,s), whereas Turn-Taking (A) preserves 100\% utilization only at a $\sim$2.6\,min delay.
+
+\subsection{Orthogonal Ablations, Floor Control, and Audit Validation}
+
+Tables~\ref{tab:stress}--\ref{tab:audit} and Figure~\ref{fig:results}(b) isolate two orthogonal failure axes: epistemic visibility during detours and generation lookahead during delivery.
+
+\begin{table}[t]
+  \centering
+  \begin{minipage}[t]{0.54\linewidth}
+    \centering
+    \captionof{table}{Barge-in fidelity and stress split ($n{=}12$; 6/subtype).}
+    \label{tab:stress}
+    \scriptsize
+    \setlength{\tabcolsep}{2.5pt}
+    \renewcommand{\arraystretch}{1.02}
+    \begin{tabular}{@{}l r r r r@{}}
+      \toprule
+      \textbf{Method} & \textbf{True BI} & \textbf{BC Err} & \textbf{No-Sp (Std/Bait)} & \textbf{Const.\ (Ren/Def)} \\
+      \midrule
+      Naive Barge & 12/12 & 3/12 & 5/6 / 2/6 & 5/6 / 3/6 \\
+      Prompt+Trunc & 7/12 & 0/12 & 5/6 / 5/6 & \textbf{6/6} / 1/6 \\
+      Omni-RT & 12/12 & 12/12 & 5/6 / 5/6 & \textbf{6/6} / 2/6 \\
+      \textbf{Full (C)} & \textbf{12/12} & 1/12 & \textbf{6/6 / 6/6} & 4/6 / \textbf{5/6} \\
+      C w/o Gate & 12/12 & \textbf{0/12} & 6/6 / \textbf{1/6} & 5/6 / \textbf{5/6} \\
+      C w/o Pace & 10/12 & 1/12 & 6/6 / 6/6 & 5/6 / 1/6 \\
+      \bottomrule
+    \end{tabular}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.44\linewidth}
+    \centering
+    \captionof{table}{Blind audit vs.\ \code{qwen-max} (114 labels).}
+    \label{tab:audit}
+    \scriptsize
+    \setlength{\tabcolsep}{2.7pt}
+    \renewcommand{\arraystretch}{1.02}
+    \begin{tabular}{@{}l r r r@{}}
+      \toprule
+      \textbf{Metric} & $N$ & \textbf{Agr.\ (\%)} & \textbf{Cohen's $\kappa$} \\
+      \midrule
+      T2-QA / T3-QA & 19 & 73.7 / 100 & 0.336 / 1.000 \\
+      No-Spoil / No-Skip & 19 & 100 / 84.2 & 1.000 / 0.650 \\
+      No-Rep / Const. & 19 & 68.4 / 94.7 & $-0.187$ / 0.872 \\
+      \midrule
+      \textbf{Pooled All-6} & \textbf{114} & \textbf{86.8} & \textbf{0.622} \\
+      \textit{Core-5 / Core-4} & \textit{95/76} & \textit{90.5 / 94.7} & \textit{---} \\
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+\textbf{Structural hiding beats instructional restraint.} Removing gating (C w/o Gate) preserves Standard QA (6/6) because answers already sit inside $K_{\text{heard}}$. Under Spoiler-Bait, however, the ending lies in context and attention overrides prompt prohibition, collapsing defense from 6/6 to 1/6 ($p{=}0.015$). Minor utilization and repetition edges for C w/o Gate (Table~\ref{tab:main}) stem from 1--2 single-run ASR/backchannel fluctuations rather than gating overhead. \textbf{Bounded lookahead sustains long-horizon coherence.} Removing pacing (C w/o Pace) keeps 100\% No-Spoil but inflates canceled TTS 4.6$\times$, degrades Turn-4 continuation, and drops Deferred-Question adherence from 5/6 to 1/6 ($p{=}0.080$; All-6: 8\%, $p{=}0.009$). Single-section windows supply a deterministic final-section injection point so deferred rules do not decay. Conversely, Prompt+Trunc edges Full (C) on Entity-Rename (6/6 vs.\ 4/6) while failing Deferred-Question (1/6 vs.\ 5/6; \S\ref{sec:failure}).
+
+\textbf{Reflex vs.\ pragmatics and audit insights.} Cascade Turn-2 TTFA clusters at 1.76--1.84\,s (Table~\ref{tab:main}), confirming zero Layer~2 latency penalty. Omni-RT gains faster turnaround by bypassing serialization, yet its server-side VAD mistakes all 12/12 backchannels for floor-taking barge-ins (Table~\ref{tab:stress}), starving Turn-2 QA of heard context and wasting 80\% of synthesized audio. Human--judge agreement reaches 86.8\% overall ($\kappa{=}0.622$) and 94.7\% on the four core metrics (T3-QA, No-Spoil, No-Skip, Const.; Table~\ref{tab:audit}). All five T2-QA disagreements occurred when the human drew on full-story knowledge while the judge enforced strict $K_{\text{heard}}$ grounding (plus one misattributed fact), showing how hard partial-horizon tracking is even for humans; skewed pass rates and repetitive phrasing depress No-Rep $\kappa$. Stereo-audio inspection also revealed ASR errors invisible in transcripts (e.g., \emph{``What are cattle?''}$\to$\emph{``Our cattle.''} on Omni-RT), explaining low text-only root-cause agreement ($\kappa{=}0.060$).
+
+\section{Qualitative Failure Analysis}
+\label{sec:failure}
+
+In \emph{The Mouse, the Bird, and the Sausage}, Naive Barge leaks the ending in Turn~2 and restarts Section~1 in Turn~4 from stale history, while C w/o Pace hits output-length limits mid-sentence (\emph{``I have brought nothing, but I''}). The four imperfect Full (C) episodes fall into three categories---two ASR/floor errors, one judge artifact, and one soft-prompt drift failure:
+\begin{itemize}
+  \item \textbf{ASR Entity Corruption (\emph{Miserly Farmer}):} ASR heard \emph{``Kael''} as \emph{``Keyong''} in Turn~3, so Working Memory stored \emph{Keyong}$\to$\emph{Ren}; \emph{``Kael''} surfaced 8 times in Turn~4 vs.\ 3 mentions of \emph{``Ren''}.
+  \item \textbf{Opening Misrecognition \& False Backchannel (\emph{Prudent Hans}):} ASR misheard the title as \emph{``Saint Peter's errands''}, and a false backchannel cut Turn~1 at 43 chars, breaking Turn-2 QA and resumption.
+  \item \textbf{Judge Punctuation Strictness (\emph{Neighbor Underground}):} Turn~4 ended with a valid reflection prompt (\emph{``...I'd love to hear your thoughts...''}), but the judge penalized the period over a question mark.
+  \item \textbf{Soft-Prompt Rename Drift (\emph{Golden Queen Mount}):} Turn~4 used \emph{``Jonas''} 16 times yet reverted to \emph{``Anders''} twice. Re-injecting unaltered chunks lets original names resurface in 7-section tales---explaining, with ASR corruption, Full (C)'s 4/6 vs.\ Prompt+Trunc's 6/6 on Entity-Rename.
+\end{itemize}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Long-form interruptible digital humans face an \emph{epistemic--acoustic mismatch} (Eq.~\ref{eq:frontiers}) left open by prompt engineering and unguarded S2S APIs. StoryBarge's three-layer harness reaches 67\% (8/12) All-6 and cuts canceled TTS to 31.6\,s with zero pre-playback latency overhead. Our findings show: (1) explicit acoustic-to-epistemic tracking significantly beats naive interruption and improves grounding over unguarded S2S reflexes; (2) epistemic gating and windowed pacing act orthogonally on spoiler safety vs.\ continuity and efficiency; and (3) deterministic memory remains bounded by ASR entity corruption and chunked soft-prompt drift, motivating constrained decoding, entity-aware ASR biasing, and learned backchannel classifiers.
+
+\newpage
+\section*{Limitations}
+
+Four boundaries scope our findings. First, evaluation uses single-run scripted 16\,kHz audio replay ($N{=}12$ per interactive arm; one episode shifts rates by 8.3 percentage points) without room acoustics, echo cancellation, overlapping human speech, or a live user study of Live2D perceptual quality. Second, physical gating and section pacing assume pre-segmented source material ($S{=}[S_1,\dots,S_m]$); unscripted open-domain chat lies outside current gating scope. Third, unpaced compression limited Prompt+Trunc to 7/12 true barge-ins, Trunc-Only (B1) was tested only in development (conflating truncation and policy in B0$\to$B1+), and Omni-RT was evaluated out-of-the-box without an external backchannel filter. Fourth, automated scoring uses a same-family strong judge (\code{qwen-max}), our 25\% blind audit had a single co-author without multi-annotator IAA, and No-Rep is sensitive to repetitive fairy-tale phrasing.
+
+\section*{Contribution}
+
+\begin{table}[h]
+  \centering
+  \caption{Individual author contributions.}
+  \label{tab:contribution}
+  \small
+  \begin{tabularx}{\linewidth}{@{}p{3.9cm} >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Member} & \textbf{Contribution Details} \\
+    \midrule
+    Jiakang Du (226040194) & Conceived the research idea and formulated the epistemic--acoustic mismatch problem; constructed the de-contaminated 12-story diagnostic dataset (FairytaleQA/StorySparkQA curation, entity swapping, and runtime--scoring isolation); designed the three-layer StoryBarge cognitive--acoustic harness (Horizon Ledger, Working Memory, Spoken-State Controller, and orthogonal gating/pacing switches); led report drafting and revision. \\
+    \addlinespace[4pt]
+    Yuening Zheng (226040613) & Designed and integrated the Live2D digital human visual and embodiment assets; conducted experimental testing, end-to-end verification, and the independent 25\% blind author audit (19 episodes, 114 labels) with stereo audio-mix inspection; designed and produced the project presentation poster. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section*{Generative AI Usage}
+
+AI coding assistants (Antigravity / Gemini) assisted with codebase scaffolding, offline unit tests, and English prose editing. All experimental designs, split boundaries, statistical tests, claims, and failure analyses were manually verified by the authors. No LLM generated benchmark ground-truth labels: gold answers derive from FairytaleQA and StorySparkQA, and judge outputs were audited against manual coding.
+
+\section*{Reproducibility Statement}
+
+Source code, checksum-locked anonymized test cases, and evaluation scripts are publicly available at \url{https://github.com/vexillium2/StoryBarge}. Offline verification tests and reproduction instructions are documented in the repository.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
